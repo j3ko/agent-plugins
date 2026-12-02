@@ -21,7 +21,7 @@ Read AGENTS.md for the project or its host-specific equivalent. Pay particular a
 
 Different worktrees can use the same Git hooks.
 
-1. Run the private environment setup for the project.
+1. Run the command from the spec's "Setup" field in your worktree. If the field is `none`, skip this step. If the field is `not set` or absent, find the setup in the project instructions.
 2. Never install shared Git hooks from the worktree.
 
 ### 3. Run the checks

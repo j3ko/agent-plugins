@@ -105,12 +105,20 @@ effort = "high"
 
 [permissions]
 codex = "/etc/codex/config.toml"
+
+[setup]
+worktree = "none"
 ```
 
 The optional `[permissions]` table names the permission file that you authorize for each
 destination host. The orchestrator passes it to launched roles, so that you do not
 have to give it for each task. In the example, `/etc/codex/config.toml` is the Codex
 policy of a dev container. A `claude` entry names a Claude Code settings JSON file.
+
+The optional `[setup]` table states the worktree setup once. Set `worktree` to a
+shell command or exactly `none` if the project needs no setup. The owner writes
+the table or approves it in a bootstrap plan. The orchestrator copies the value
+into each handoff. Without the table, roles find setup in the project instructions.
 
 The orchestrator resolves shorthand such as `sol` using the selected host's available models.
 Before it launches an agent, it states the exact model and effort.

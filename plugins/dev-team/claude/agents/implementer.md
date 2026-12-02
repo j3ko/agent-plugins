@@ -39,7 +39,7 @@ Use these rules for commit messages, PR descriptions and code comments.
 
 Different worktrees can use the same Git hooks.
 
-1. Run the worktree setup for the project.
+1. Run the command from the spec's "Setup" field in your worktree. If the field is `none`, skip this step. If the field is `not set` or absent, find the setup in the project instructions.
 2. If the project requires private virtual environments, keep those environments private.
 3. Never install Git hooks from a worktree.
 4. Never reconfigure Git hooks from a worktree.
