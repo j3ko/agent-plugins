@@ -43,6 +43,8 @@ def outputs(root: Path) -> dict[str, str]:
                 fields = "\n".join(f"{key}: {json.dumps(value, ensure_ascii=False)}" for key, value in header.items())
                 result[f"{base}/claude/agents/{name}.md"] = f"---\n{fields}\n---\n\n{prompt}"
             else:
+                rules = (source / "skills/orchestrate/references/codex-role-rules.md").read_text()
+                prompt = prompt.rstrip() + "\n\n" + rules
                 fields = {
                     "name": f"dev-team-{name}",
                     "description": role["description"],

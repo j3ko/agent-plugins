@@ -31,6 +31,17 @@ class PackageTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
 
+    def codex_rules(self):
+        return (self.root / 'shared/dev-team/skills/orchestrate/references/codex-role-rules.md').read_text()
+
+    def test_runtime_rules_apply_only_to_codex_roles(self):
+        for role in ('implementer', 'researcher', 'reviewer'):
+            with self.subTest(role=role):
+                codex = tomllib.loads((self.root / f'plugins/dev-team/codex/agents/dev-team-{role}.toml').read_text())
+                claude = (self.root / f'plugins/dev-team/claude/agents/{role}.md').read_text()
+                self.assertTrue(codex['developer_instructions'].endswith('\n\n' + self.codex_rules()))
+                self.assertNotIn(self.codex_rules().strip(), claude)
+
     def test_shared_edit_updates_both_native_prompts_without_serialization_loss(self):
         source = self.root / 'shared/dev-team/roles/reviewer.md'
         instruction = '\nHandle "quotes", triple """ markers, backslashes \\ and Unicode café.  \n\n'
@@ -40,7 +51,8 @@ class PackageTests(unittest.TestCase):
         claude = (self.root / 'plugins/dev-team/claude/agents/reviewer.md').read_text().split('---', 2)[2].lstrip()
         codex = tomllib.loads((self.root / 'plugins/dev-team/codex/agents/dev-team-reviewer.toml').read_text())
         self.assertEqual(claude, source.read_text())
-        self.assertEqual(codex['developer_instructions'], source.read_text())
+        self.assertEqual(codex['developer_instructions'],
+                         source.read_text().rstrip() + '\n\n' + self.codex_rules())
         self.assertNotIn('model_reasoning_effort', codex)
         self.assertNotIn('model', codex)
         self.run_script('build.py', '--check')
@@ -54,7 +66,8 @@ class PackageTests(unittest.TestCase):
                     self.assertNotIn('model', config)
                     self.assertNotIn('model_reasoning_effort', config)
                     self.assertEqual(config['developer_instructions'],
-                                     (self.root / f'shared/dev-team/roles/{role}.md').read_text())
+                                     (self.root / f'shared/dev-team/roles/{role}.md').read_text().rstrip()
+                                     + '\n\n' + self.codex_rules())
 
     def test_codex_package_has_no_hooks(self):
         package = self.root / 'plugins/dev-team/codex'
