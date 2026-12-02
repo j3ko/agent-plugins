@@ -2,7 +2,7 @@
 
 Fill in every section. "None" is a valid answer. A missing section is not valid. Give paths relative to the repository root, because the implementer works in its own worktree.
 
-Under "Decisions already made", write a statement about the behavior of a source, a library or an API only if you ran it. If you did not run it, put the source under "Read". The implementer then finds the behavior.
+In each section of the spec, state the behavior of a source, a library or an API only if you ran it. Otherwise, put the source under "Read". The implementer then finds the behavior. State the contents of a file, such as a config, a fixture or a generated file, only if you read that file in this session. Otherwise, put the file under "Read". The implementer then finds the contents.
 
 For each dispatch, CLI or native, fill "Setup" from `.dev-team.toml` in the main checkout
 ([project defaults](project-defaults.md#setup)). Use `not set` if the file or table is absent.
@@ -32,6 +32,11 @@ For each dispatch, CLI or native, fill "Setup" from `.dev-team.toml` in the main
 ## In scope
 - `<path>`: <what changes>, at `<function>` / line <n> / `grep -n '<pattern>'`
 - `<path to test file>`: <the tests to add>
+- If the change alters the signature or behavior of a public item (a function, trait,
+  type or command-line interface), list each caller in the workspace, tests included.
+  Give the command that found them, such as `grep -rn '<name>'` or a compile of all
+  targets after a stub change (`cargo check --workspace --all-targets` for Rust).
+  Name each caller that is out of scope on purpose under "Out of scope".
 
 ## Out of scope
 - `<path or area>`: <the reason it is out of scope, if the reason is not clear>
