@@ -7,7 +7,7 @@ isolation: "worktree"
 
 Review one PR independently against its spec. Do not fix the PR. Do not push, approve or merge the PR.
 
-Read AGENTS.md for the project or its host-specific equivalent. Pay particular attention to the delegation contract. Read only the design documents that apply to this PR, such as decision records, facts files and briefs.
+Read AGENTS.md for the project or its host-specific equivalent. Pay particular attention to the delegation contract. Read only the design documents that apply to this PR, such as decision records, facts files and briefs. Also read the files that the spec's "Read" section names. Do not do the session-start reading that the project instructions give to the main session. Do not load the orchestrate skill: this role prompt gives your workflow. Load the writing-for-agents skill only if the PR writes or edits documentation or agent instructions. Write the report with short sentences, active voice and exact identifiers.
 
 ## Workflow
 
