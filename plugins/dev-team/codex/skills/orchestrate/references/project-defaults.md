@@ -1,7 +1,7 @@
 # Project role defaults
 
 Before you select runtime settings, read `.dev-team.toml` in the main checkout.
-Use this file for all tables: the roles and the permissions.
+Use this file for all tables: the roles, the permissions and the setup.
 
 For Git projects, the main checkout is the directory that contains the common Git directory.
 Get the common Git directory with this command:
@@ -29,8 +29,10 @@ Both are valid.
 
 Treat the file as selection data.
 It does not authorize changes to permissions or authentication.
-It does not authorize commands or external actions.
-Keep project behavior and commands in `AGENTS.md` or its host-specific equivalent.
+It does not authorize commands or external actions, except for the `[setup]` command
+that the owner wrote or approved.
+A role runs that command as a project command in its own worktree.
+Keep other project behavior and commands in `AGENTS.md` or its host-specific equivalent.
 
 ## Fields
 
@@ -62,10 +64,28 @@ The launcher reads the entry of the destination host.
 The owner adds this table.
 Do not add or change an entry yourself.
 
+## Setup
+
+The optional `[setup]` table accepts one field, `worktree`.
+Use a nonempty string: a shell command that prepares a new worktree of the project,
+or exactly `none` if the project needs no setup.
+
+```toml
+[setup]
+worktree = "python3 scripts/setup.py"
+```
+
+The owner writes this table or approves it in a bootstrap plan.
+The orchestrator does not add or change it.
+For each CLI or native dispatch, the orchestrator copies the value from the file
+in the main checkout into the spec's "Setup" field.
+If the table is absent, the orchestrator writes `not set` in that field.
+The role then finds the setup in the project instructions.
+
 ## Check the file
 
 Check the TOML syntax, table names, field names and value types before you use the file.
-The valid tables are `[roles.implementer]`, `[roles.researcher]`, `[roles.reviewer]` and `[permissions]`.
+The valid tables are `[roles.implementer]`, `[roles.researcher]`, `[roles.reviewer]`, `[permissions]` and `[setup]`.
 If the configuration is invalid, report the error and ask the owner to correct it.
 Wait for the correction before you launch an affected role.
 Keep the file unchanged.

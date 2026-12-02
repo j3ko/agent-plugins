@@ -28,8 +28,8 @@ Read the project. Find and record:
   `AGENTS.md`, `AGENTS.override.md` and `CLAUDE.md` files in subdirectories.
   When you search for nested files, skip Git-ignored paths, other Git worktrees
   (for example `.claude/worktrees/`), `.git/` and vendored dependency
-  directories (for example `node_modules/`). Never propose an edit in another
-  worktree.
+  directories (for example `node_modules/`). Propose edits to agent instruction
+  files only in the current worktree.
 - The files that these files import with `@path`. Follow the imports
   recursively.
 - For each file: regular file or symlink, the symlink target, dangling links,
@@ -41,6 +41,9 @@ Read the project. Find and record:
   conflicts only.
 - Whether Codex is installed, to select the wait rule.
 - Any earlier bootstrap block, and the state of its markers.
+- The main checkout's `.dev-team.toml`, its `[setup]` table and the project setup
+  evidence. Follow "Project defaults" in
+  [`references/scenarios.md`](references/scenarios.md#project-defaults).
 
 Inspect is complete when each file in the list above is classified or recorded
 as absent.
@@ -49,7 +52,8 @@ as absent.
 
 Read [`references/scenarios.md`](references/scenarios.md). Use it to choose the
 target files, to handle each earlier installation and each special state, and to
-find conflicts and redundancies.
+find conflicts and redundancies. Include the setup plan from "Project defaults"
+in that reference.
 
 Write the plan as a message to the user. Number each item, so that the user can
 approve or change the items one at a time. The plan lists:
@@ -80,7 +84,8 @@ stop that action and report it. Offer the `@AGENTS.md` fallback in a revised
 plan. Do not switch to the fallback without approval. Before you write a file,
 make sure that it has not changed since Inspect. If it changed, stop and inspect
 again. Do not commit. Keep the encoding, line endings and trailing newline of
-each edited file.
+each edited file. For setup settings, use the append rules instead. See "Project
+defaults" in [`references/scenarios.md`](references/scenarios.md#project-defaults).
 
 ## 5. Verify
 
@@ -97,6 +102,9 @@ Read each changed file again. Make sure that:
 - The text in each setup block equals the text that the plan chose for that
   file: the text in `references/project-setup.md`, with or without the wait
   rule.
+
+Verify any setup change as specified in "Project defaults" in
+[`references/scenarios.md`](references/scenarios.md#project-defaults).
 
 Report the result. Offer to commit the changes. Tell the user to start a new
 agent session, so that the agents load the new instructions.

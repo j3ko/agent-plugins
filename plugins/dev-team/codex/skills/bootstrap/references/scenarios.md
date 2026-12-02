@@ -65,6 +65,51 @@ that Codex loads. If the user wants it, and no such file exists or is planned,
 offer to create `AGENTS.md` with the same options as the `CLAUDE.md` only row
 above.
 
+## Project defaults
+
+### Inspect
+
+Find `.dev-team.toml` in the main checkout. For Git projects, run
+`git rev-parse --path-format=absolute --git-common-dir`: if the final path component
+is `.git`, use its parent as the main checkout; otherwise, tell the owner and use
+the root that the project instructions identify. For other projects, use the root
+that the project instructions identify.
+
+Read only the file in that directory, even when the current directory is a linked
+worktree. If the file is absent there but exists in the current worktree, report
+the difference. Record whether the main checkout's file exists and has `[setup]`.
+Record the project's worktree setup and its evidence. Cite `file:line` in the
+project instructions, a setup script, the devcontainer or the README.
+Record the file state as for other target files, including whether Git ignores it.
+
+### Plan
+
+If `.dev-team.toml` exists and has no `[setup]` table, propose an item that appends
+`[setup]` with `worktree = "<command>"` or `worktree = "none"`. Include the evidence
+and the exact text. The value must be a nonempty string. Use exactly `none` when
+the project needs no setup. If the evidence is unclear, put a question for the
+user in the plan. Do not guess the value.
+
+If the file has `[setup]`, plan no change to it. Report a difference between the
+setting and the evidence as a conflict. If the file does not exist, plan no action
+for it. Do not create the file.
+
+If Git ignores the file, state in the plan that Git cannot undo the change.
+Apply the "Other states" rules to this file, except for the separator newline
+required below. A setup action needs the same plan approval as the other file actions.
+
+### Apply
+
+Append the approved table to the end of the existing file. Keep all other text
+unchanged, including comments, order and formatting. If the existing file has no
+trailing newline, add a separator newline before the new table. Write only to
+the file in the main checkout that the plan identified.
+
+### Verify
+
+Make sure that the file parses as TOML and that `setup.worktree` equals the
+approved value.
+
 ## Earlier installation
 
 If no file needs a change, report "no changes", write nothing and stop. Before

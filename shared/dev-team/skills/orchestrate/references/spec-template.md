@@ -4,6 +4,9 @@ Fill in every section. "None" is a valid answer. A missing section is not valid.
 
 Under "Decisions already made", write a statement about the behavior of a source, a library or an API only if you ran it. If you did not run it, put the source under "Read". The implementer then finds the behavior.
 
+For each dispatch, CLI or native, fill "Setup" from `.dev-team.toml` in the main checkout
+([project defaults](project-defaults.md#setup)). Use `not set` if the file or table is absent.
+
 ```markdown
 ## Dispatch
 - Role: <implementer | researcher | reviewer>
@@ -13,6 +16,7 @@ Under "Decisions already made", write a statement about the behavior of a source
 - Working directory: <absolute assigned worktree path | native Claude role: the Agent tool assigns it>
 - Report destination: <final message | absolute path outside the reviewed source tree and outside the dispatch directory>
 - Permissions: <authorized project policy/config source and resolved launch settings>
+- Setup: <the [setup] worktree value of .dev-team.toml | none | not set>
 
 ## Goal
 <One or two sentences: what this PR does and why. Only one concern.>
