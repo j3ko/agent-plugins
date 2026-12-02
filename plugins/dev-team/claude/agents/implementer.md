@@ -88,13 +88,14 @@ Different worktrees can use the same Git hooks.
    - What changed: the goal and the scope.
    - Deviations from spec: the same content as that field of your report.
    - Verification: the checks that you ran and their results.
-   - Review rounds: one line for each fix-up round.
+   - Review rounds: one line for each fix-up round, with the finding, the fix and the test that fails without the fix.
    - Not verified: the behavior that you did not check.
    - For the owner: the actions that only the owner can perform.
 4. If a section has no content, write "none".
 5. If the spec provides an issue-closing line, include that line.
 6. For a fix-up, update only the existing PR.
-7. For a fix-up, edit the sections that exist in the PR description. Keep one section for each name. Correct each sentence that the fix made false.
+7. For a fix-up, edit the sections that exist in the PR description. Keep one section for each name. Correct each sentence that the fix made false. Add the round to "Review rounds". Update "Verification" to the new head commit.
+8. If the spec does not allow the PR edit or the edit fails, write the new body to a file in a directory outside the worktree. Give the file path in the report. State that the main session must apply it.
 
 ### 7. Report the result
 

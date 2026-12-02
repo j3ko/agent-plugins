@@ -114,6 +114,8 @@ These settings turn off the inner sandbox of Codex. The container or the machine
 
 Because the role has full access, state the limits of the role in the spec. For example, state the files in scope, "Do not merge" and the network operations that the role can do. A researcher or a reviewer has full access too. Its role instructions do not make the session read-only.
 
+For a fix-up, the limits include the edit of the body of the PR that the spec names, and no other PR.
+
 #### Default Claude permissions
 
 ```json

@@ -62,7 +62,9 @@ For each dispatch, CLI or native, fill "Setup" from `.dev-team.toml` in the main
 
 Keep the spec short. Include only these items:
 
+- The Dispatch section.
 - The PR number and branch.
+- The PR body: tell the implementer to update the body of the named PR. Follow the implementer role prompt, section 6. In "Permissions", allow the project's PR-edit command for this PR only.
 - The findings to fix. Copy each finding from the review with its `file:line` and failure scenario.
 - The items that the implementer must not change.
 - Read: the file sections of the findings and the test modules of the fixes, as `path:start-end`. Then add "(Read nothing else.)".
