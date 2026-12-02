@@ -31,6 +31,12 @@ if mode == "sleep":
 if mode == "exit3":
     print("boom", file=sys.stderr)
     raise SystemExit(3)
+if name == "codex" and mode == "invalid-utf8":
+    sys.stdout.buffer.write(b"\\xff\\n")
+    sys.stdout.buffer.write((json.dumps(
+        {{"type": "turn.failed", "error": {{"message": "Connection failed"}}}}
+    ) + "\\n").encode())
+    raise SystemExit(1)
 if name == "codex" and mode.startswith("failure-"):
     endings = {{
         "failure-date": [
@@ -312,6 +318,13 @@ class LaunchRoleTests(unittest.TestCase):
         self.assertEqual(summary['cause'], 'other')
         self.assertEqual(summary['error'], 'Connection failed')
         self.assertNotIn('retry_at', summary)
+
+    def test_codex_failure_after_invalid_utf8(self):
+        result = self.launch('codex', 'codex', mode='invalid-utf8', expect=1)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary['cause'], 'other')
+        self.assertEqual(summary['error'], 'Connection failed')
+        self.assertEqual(json.loads((self.output / 'dispatch.json').read_text()), summary)
 
     def test_codex_success_with_usage_limit_in_spec(self):
         self.spec.write_text('## Goal\nExplain the usage limit.\n')

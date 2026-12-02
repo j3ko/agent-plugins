@@ -156,7 +156,7 @@ def collect_codex_failure(events: Path) -> dict[str, object]:
     failed = None
     fallback = None
     try:
-        with events.open() as source:
+        with events.open(errors="replace") as source:
             for line in source:
                 try:
                     event = json.loads(line)
