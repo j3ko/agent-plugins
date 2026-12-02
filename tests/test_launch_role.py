@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -20,8 +21,9 @@ import json, os, sys
 from pathlib import Path
 name = Path(sys.argv[0]).name
 args = sys.argv[1:]
+handoff = sys.stdin.read()
 Path(os.environ["FAKE_RECORD"]).write_text(json.dumps(
-    {{"name": name, "args": args, "cwd": os.getcwd(), "stdin": sys.stdin.read()}}))
+    {{"name": name, "args": args, "cwd": os.getcwd(), "stdin": handoff}}))
 mode = os.environ.get("FAKE_MODE", "ok")
 if mode == "sleep":
     import time
@@ -29,8 +31,45 @@ if mode == "sleep":
 if mode == "exit3":
     print("boom", file=sys.stderr)
     raise SystemExit(3)
+if name == "codex" and mode == "invalid-utf8":
+    sys.stdout.buffer.write(b"\\xff\\n")
+    sys.stdout.buffer.write((json.dumps(
+        {{"type": "turn.failed", "error": {{"message": "Connection failed"}}}}
+    ) + "\\n").encode())
+    raise SystemExit(1)
+if name == "codex" and mode.startswith("failure-"):
+    endings = {{
+        "failure-date": [
+            {{"type":"error","message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 1st, 2026 12:50 AM."}},
+            {{"type":"turn.failed","error":{{"message":"You’ve hit your usage limit. ... try again at Dec 1st, 2026 12:50 AM."}}}},
+        ],
+        "failure-time": [
+            {{"type":"error","message":"You’ve hit your usage limit. ... try again at 7:48 PM."}},
+            {{"type":"turn.failed","error":{{"message":"You’ve hit your usage limit. ... try again at 7:48 PM."}}}},
+        ],
+        "failure-tokens": [
+            {{"type":"error","message":"Incomplete response returned, reason: max_output_tokens"}},
+            {{"type":"turn.failed","error":{{"message":"Incomplete response returned, reason: max_output_tokens"}}}},
+        ],
+        "failure-unparseable": [
+            {{"type":"turn.failed","error":{{"message":"You’ve hit your usage limit. ... try again at unknown."}}}},
+        ],
+        "failure-other": [
+            {{"type":"error","message":"earlier error"}},
+            {{"type":"error","message":"Connection failed"}},
+        ],
+    }}
+    print(json.dumps({{"type":"turn.failed","error":{{"message":"earlier failure"}}}})
+          if mode != "failure-other" else "null")
+    for event in endings[mode]:
+        print(json.dumps(event, ensure_ascii=False, separators=(",", ":")))
+    if mode == "failure-date":
+        print("not JSON")
+        print("[]")
+        print(json.dumps({{"type":"error","message":"later error"}}))
+    raise SystemExit(1)
 if name == "codex":
-    print(json.dumps({{"type": "event"}}))
+    print(json.dumps({{"type": "event", "text": handoff}}))
     if mode != "empty":
         Path(args[args.index("-o") + 1]).write_text("codex final report\\n")
 elif mode == "malformed":
@@ -70,14 +109,14 @@ class LaunchRoleTests(unittest.TestCase):
     def launcher(self, package):
         return self.root / f'plugins/dev-team/{package}/skills/orchestrate/scripts/launch_role.py'
 
-    def launch(self, package, host, *extra, role='implementer', mode='ok', model='test-model', expect=0):
+    def launch(self, package, host, *extra, role='implementer', mode='ok', model='test-model', expect=0, tz='UTC'):
         arguments = {'--role': role, '--host': host, '--model': model, '--effort': 'high',
                      '--worktree': self.worktree, '--spec': self.spec, '--output-dir': self.output}
         command = [sys.executable, str(self.launcher(package))]
         for key, value in arguments.items():
             command += [key, str(value)]
         environment = {**os.environ, 'PATH': f"{self.bin}{os.pathsep}{os.environ['PATH']}",
-                       'FAKE_RECORD': str(self.record), 'FAKE_MODE': mode}
+                       'FAKE_RECORD': str(self.record), 'FAKE_MODE': mode, 'TZ': tz}
         result = subprocess.run(command + [str(item) for item in extra], capture_output=True, text=True,
                                 env=environment, cwd=self.base)
         self.assertEqual(result.returncode, expect, result.stdout + result.stderr)
@@ -231,6 +270,67 @@ class LaunchRoleTests(unittest.TestCase):
         self.assertEqual(arguments[position + 1:position + 4], ['Edit', 'Write', 'NotebookEdit'])
         self.launch('claude', 'claude', '--output-dir', self.base / 'second')
         self.assertNotIn('--disallowedTools', self.recorded()['args'])
+
+    def test_codex_usage_limit_with_date(self):
+        summary = json.loads(self.launch('codex', 'codex', mode='failure-date', expect=1).stdout)
+        self.assertEqual(summary['cause'], 'usage_limit')
+        self.assertEqual(summary['error'],
+                         'You’ve hit your usage limit. ... try again at Dec 1st, 2026 12:50 AM.')
+        self.assertEqual(summary['retry_at'], '2026-12-01T00:50:00+00:00')
+        self.assertTrue(any('usage_limit' in reason for reason in summary['reasons']))
+        self.assertTrue(any('exit status is 1' in reason for reason in summary['reasons']))
+        self.assertTrue(any('missing or empty' in reason for reason in summary['reasons']))
+        self.assertEqual(json.loads((self.output / 'dispatch.json').read_text()), summary)
+
+    def test_codex_usage_limit_uses_local_time_zone(self):
+        summary = json.loads(self.launch('codex', 'codex', mode='failure-date',
+                                         expect=1, tz='Etc/GMT+5').stdout)
+        self.assertEqual(summary['retry_at'], '2026-12-01T05:50:00+00:00')
+
+    def test_codex_usage_limit_with_time(self):
+        before = datetime.now(timezone.utc)
+        summary = json.loads(self.launch('codex', 'codex', mode='failure-time', expect=1).stdout)
+        after = datetime.now(timezone.utc)
+        candidates = []
+        for now in (before, after):
+            retry = now.replace(hour=19, minute=48, second=0, microsecond=0)
+            if retry <= now:
+                retry += timedelta(days=1)
+            candidates.append(retry.isoformat())
+        self.assertEqual(summary['cause'], 'usage_limit')
+        self.assertEqual(summary['error'], 'You’ve hit your usage limit. ... try again at 7:48 PM.')
+        self.assertIn(summary['retry_at'], candidates)
+
+    def test_codex_output_limit(self):
+        summary = json.loads(self.launch('codex', 'codex', mode='failure-tokens', expect=1).stdout)
+        self.assertEqual(summary['cause'], 'max_output_tokens')
+        self.assertEqual(summary['error'], 'Incomplete response returned, reason: max_output_tokens')
+        self.assertNotIn('retry_at', summary)
+
+    def test_codex_usage_limit_with_unparseable_time(self):
+        summary = json.loads(self.launch('codex', 'codex', mode='failure-unparseable', expect=1).stdout)
+        self.assertEqual(summary['cause'], 'usage_limit')
+        self.assertEqual(summary['error'], 'You’ve hit your usage limit. ... try again at unknown.')
+        self.assertIsNone(summary['retry_at'])
+
+    def test_codex_other_failure_uses_error_event(self):
+        summary = json.loads(self.launch('codex', 'codex', mode='failure-other', expect=1).stdout)
+        self.assertEqual(summary['cause'], 'other')
+        self.assertEqual(summary['error'], 'Connection failed')
+        self.assertNotIn('retry_at', summary)
+
+    def test_codex_failure_after_invalid_utf8(self):
+        result = self.launch('codex', 'codex', mode='invalid-utf8', expect=1)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary['cause'], 'other')
+        self.assertEqual(summary['error'], 'Connection failed')
+        self.assertEqual(json.loads((self.output / 'dispatch.json').read_text()), summary)
+
+    def test_codex_success_with_usage_limit_in_spec(self):
+        self.spec.write_text('## Goal\nExplain the usage limit.\n')
+        summary = json.loads(self.launch('codex', 'codex').stdout)
+        for key in ('cause', 'error', 'retry_at'):
+            self.assertNotIn(key, summary)
 
     def test_incomplete_results_fail_with_a_reason(self):
         cases = (('claude', 'denied', 'permission denial'), ('claude', 'error', 'not a success'),

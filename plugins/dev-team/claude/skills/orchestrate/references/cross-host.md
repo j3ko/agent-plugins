@@ -147,6 +147,23 @@ The launcher gives exit status 1 for these conditions:
 - The Claude output is malformed or is not a success.
 - The Claude output lists permission denials.
 
+For a failed Codex run with a failure event, `dispatch.json` also gives `cause`
+and `error`. The `error` field contains the event message. For `usage_limit`,
+`retry_at` gives the reset time as an ISO 8601 UTC timestamp. The launcher uses
+its machine's local time zone for reset times without a zone. A time without a
+date means the next occurrence of that time. If the launcher cannot parse the
+reset time, `retry_at` is null. These fields are absent for other runs.
+
+Use `cause` to select the next action:
+
+- `usage_limit`: Wait until `retry_at`. Then launch again into a new output
+  directory. Add a "state at this launch" note to the spec. If `retry_at` is null,
+  read `error` to find the reset time before you launch again.
+- `max_output_tokens`: Launch again at once into a new output directory. The
+  Codex role prompt already gives the rule for smaller writes in
+  `references/codex-role-rules.md`.
+- `other`: Read `error` and the end of `events.jsonl`.
+
 Exit status 0 does not show that the work is complete. The launcher does not detect Codex permission denials or blockers that the role reports. Read the report and do the checks in "Verify the result".
 
 ## Manual launch
