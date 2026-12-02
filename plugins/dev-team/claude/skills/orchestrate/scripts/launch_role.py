@@ -15,8 +15,10 @@ Exit status: 0 = the report is collected, 1 = the dispatch failed,
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -149,6 +151,56 @@ def run(command: list[str], cwd: Path, stdin: Path, stdout: Path, stderr: Path) 
                 signal.signal(number, handler)
 
 
+def collect_codex_failure(events: Path) -> dict[str, object]:
+    """Return the cause and message from the last Codex failure event."""
+    failed = None
+    fallback = None
+    try:
+        with events.open() as source:
+            for line in source:
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                if event.get("type") == "turn.failed":
+                    failed = event
+                elif event.get("type") == "error":
+                    fallback = event
+    except OSError:
+        return {}
+    event = failed if failed is not None else fallback
+    if event is None:
+        return {}
+    error = event.get("error") if failed is not None else event
+    message = error.get("message") if isinstance(error, dict) else None
+    if not isinstance(message, str):
+        return {}
+    now = datetime.now()
+    lowered = message.lower()
+    cause = ("usage_limit" if "usage limit" in lowered else
+             "max_output_tokens" if "max_output_tokens" in lowered else "other")
+    result: dict[str, object] = {"cause": cause, "error": message}
+    if cause == "usage_limit":
+        result["retry_at"] = None
+        match = re.search(r"try again at (.+?)(?:\.\s*)?$", message, re.IGNORECASE)
+        if match:
+            reset = re.sub(r"(\d+)(?:st|nd|rd|th)\b", r"\1", match[1], flags=re.IGNORECASE)
+            try:
+                if "," in reset:
+                    retry = datetime.strptime(reset, "%b %d, %Y %I:%M %p")
+                else:
+                    clock = datetime.strptime(reset, "%I:%M %p")
+                    retry = now.replace(hour=clock.hour, minute=clock.minute, second=0, microsecond=0)
+                    if retry <= now:
+                        retry += timedelta(days=1)
+                result["retry_at"] = retry.astimezone(timezone.utc).isoformat()
+            except (ValueError, OverflowError):
+                pass
+    return result
+
+
 def collect_claude(events: Path, report: Path) -> tuple[list[str], list[str]]:
     """Write the Claude result to the report. Return failure reasons and reported models."""
     try:
@@ -270,6 +322,11 @@ def main() -> int:
     if start_error is None:
         if exit_status != 0:
             reasons.append(f"{args.host} exit status is {exit_status}; see {files['errors']}")
+        if args.host == "codex" and exit_status != 0:
+            failure = collect_codex_failure(files["events"])
+            if failure:
+                summary.update(failure)
+                reasons.append(f"codex failure cause is {failure['cause']}")
         if args.host == "claude":
             claude_reasons, models = collect_claude(files["events"], files["report"])
             reasons += claude_reasons
