@@ -32,7 +32,7 @@ class UsageError(Exception):
     """The arguments or the input files are not valid."""
 
 
-def role_body(role: str) -> str:
+def role_body(role: str, host: str) -> str:
     """Return the role instructions from the package that contains this script."""
     claude = PACKAGE / "agents" / f"{role}.md"
     codex_candidates = (
@@ -57,6 +57,15 @@ def role_body(role: str) -> str:
             raise UsageError(f"Role instructions for {role} not found near {PACKAGE}")
     if not body.strip():
         raise UsageError(f"Role instructions for {role} are empty")
+    rules_path = Path(__file__).resolve().parents[1] / "references/codex-role-rules.md"
+    rules = rules_path.read_text().strip()
+    if not rules:
+        raise UsageError(f"{rules_path}: Codex runtime rules are empty")
+    has_rules = body.rstrip().endswith("\n\n" + rules)
+    if host == "codex" and not has_rules:
+        body = body.rstrip() + "\n\n" + rules + "\n"
+    elif host == "claude" and has_rules:
+        body = body.rstrip()[:-len(rules)].rstrip() + "\n"
     return body
 
 
@@ -210,7 +219,7 @@ def main() -> int:
         existing = [str(path) for path in files.values() if path.exists() or path.is_symlink()]
         if existing:
             raise UsageError("--output-dir has files of an earlier dispatch: " + ", ".join(existing))
-        role = role_body(args.role)
+        role = role_body(args.role, args.host)
         spec_text = spec.read_text()
         if not spec_text.strip():
             raise UsageError(f"--spec is empty: {spec}")

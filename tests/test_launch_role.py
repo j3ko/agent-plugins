@@ -89,6 +89,34 @@ class LaunchRoleTests(unittest.TestCase):
     def shared_role(self, role):
         return (self.root / f'shared/dev-team/roles/{role}.md').read_text()
 
+    def codex_rules(self):
+        return (self.root / 'shared/dev-team/skills/orchestrate/references/codex-role-rules.md').read_text()
+
+    def codex_role(self, role):
+        return self.shared_role(role).rstrip() + '\n\n' + self.codex_rules()
+
+    def test_codex_rules_follow_destination_host(self):
+        for package, host in (('claude', 'codex'), ('codex', 'codex'), ('codex', 'claude')):
+            with self.subTest(package=package, host=host):
+                output = self.base / f'{package}-{host}'
+                self.launch(package, host, '--output-dir', output)
+                for name in ('role_prompt.md', 'handoff.md'):
+                    body = (output / name).read_text()
+                    self.assertEqual(body.count(self.codex_rules().strip()), int(host == 'codex'))
+
+    def test_missing_or_empty_codex_rules_are_usage_errors(self):
+        for host, content in (('codex', None), ('codex', ' \n'), ('claude', None), ('claude', ' \n')):
+            with self.subTest(host=host, content=content):
+                rules = self.launcher('claude').parents[1] / 'references/codex-role-rules.md'
+                if content is None:
+                    if rules.exists():
+                        rules.unlink()
+                else:
+                    rules.write_text(content)
+                self.launch('claude', host, expect=2)
+                self.assertFalse(self.output.exists())
+                self.assertFalse(self.record.exists())
+
     def test_codex_launch_from_claude_package_passes_authorized_permissions_and_collects_report(self):
         permissions = self.base / 'codex-permissions.toml'
         permissions.write_text('sandbox_mode = "danger-full-access"\napproval_policy = "never"\nmodel = "ignored"\n')
@@ -324,7 +352,7 @@ class LaunchRoleTests(unittest.TestCase):
              '--effort', 'high', '--worktree', str(self.worktree), '--spec', str(self.spec),
              '--output-dir', str(self.output)], capture_output=True, text=True, env=environment)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual((self.output / 'role_prompt.md').read_text(), self.shared_role('researcher'))
+        self.assertEqual((self.output / 'role_prompt.md').read_text(), self.codex_role('researcher'))
 
 
 if __name__ == '__main__':
