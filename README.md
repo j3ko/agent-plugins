@@ -39,8 +39,9 @@ it again, use the same command. It replaces the earlier installation.
 To install the lines yourself, add these two lines to the instructions that the agent
 always loads: `AGENTS.md` for Codex, `CLAUDE.md` for Claude Code, or both through a link.
 
-> Load `/dev-team:orchestrate` (`$orchestrate` in Codex) before the first edit of each
-> task that ends in a PR.
+> In the main session, load `/dev-team:orchestrate` (`$orchestrate` in Codex)
+> before the first edit of each task that ends in a PR. A dev-team role follows its
+> role prompt instead.
 
 > Load `/dev-team:writing-for-agents` (`$writing-for-agents` in Codex) before you write
 > or edit technical prose: documentation, agent instructions, code comments, commit

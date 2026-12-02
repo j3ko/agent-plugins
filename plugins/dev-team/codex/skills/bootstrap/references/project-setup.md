@@ -31,7 +31,7 @@ that order, with no other marker between them.
 
 Put these two paragraphs in each block, in this order.
 
-Load `/dev-team:orchestrate` (`$orchestrate` in Codex) before the first edit of each task that ends in a PR.
+In the main session, load `/dev-team:orchestrate` (`$orchestrate` in Codex) before the first edit of each task that ends in a PR. A dev-team role follows its role prompt instead.
 
 Load `/dev-team:writing-for-agents` (`$writing-for-agents` in Codex) before you write or edit technical prose: documentation, agent instructions, code comments, commit messages, PR descriptions and issues.
 
@@ -45,5 +45,11 @@ For long-running commands and subagents, start the work once. If Codex sends a c
 
 ## Known versions
 
-The text in this file is the current version. No earlier version exists in this
-list. When you change the text above, move the old text here first.
+The text in this file is the current version. When you change the text above,
+move the old text here first.
+
+Version 1. The Load lines were these two paragraphs. If the block had the wait rule, it had the same text and the same place as in the section "Wait rule":
+
+Load `/dev-team:orchestrate` (`$orchestrate` in Codex) before the first edit of each task that ends in a PR.
+
+Load `/dev-team:writing-for-agents` (`$writing-for-agents` in Codex) before you write or edit technical prose: documentation, agent instructions, code comments, commit messages, PR descriptions and issues.

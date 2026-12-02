@@ -6,7 +6,7 @@ and `.claude-plugin/marketplace.json`. Edit the sources of these files. Then gen
 
 <!-- dev-team:bootstrap start -->
 
-Load `/dev-team:orchestrate` (`$orchestrate` in Codex) before the first edit of each task that ends in a PR.
+In the main session, load `/dev-team:orchestrate` (`$orchestrate` in Codex) before the first edit of each task that ends in a PR. A dev-team role follows its role prompt instead.
 
 Load `/dev-team:writing-for-agents` (`$writing-for-agents` in Codex) before you write or edit technical prose: documentation, agent instructions, code comments, commit messages, PR descriptions and issues.
 

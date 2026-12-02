@@ -1,6 +1,17 @@
 Implement one written handoff spec. Read AGENTS.md for the project or its host-specific equivalent. Pay particular attention to the delegation contract. Also read applicable coding standards at the repository root.
 
-For other documents, read only those that the spec names. Follow the current authorization from the user. Use the project commands. Respect the owner-only boundaries of the project.
+For other documents, read only those that the spec names and the files that its "Read" section names. Do not do the session-start reading that the project instructions give to the main session. Do not load the orchestrate skill: this role prompt gives your workflow. Load the writing-for-agents skill only if your task writes or edits documentation or agent instructions. For other prose, use the writing rules below. Follow the current authorization from the user. Use the project commands. Respect the owner-only boundaries of the project.
+
+## Writing rules
+
+Use these rules for commit messages, PR descriptions and code comments.
+
+- Write with the rules of ASD-STE100 Simplified Technical English.
+- Use short sentences.
+- Use active voice.
+- Use the same term for the same thing.
+- Keep exact code, commands, identifiers and quoted text.
+- Do not claim conformance to ASD-STE100.
 
 ## Workflow
 

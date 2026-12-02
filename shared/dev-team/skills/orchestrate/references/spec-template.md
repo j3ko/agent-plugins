@@ -61,5 +61,6 @@ Keep the spec short. Include only these items:
 - The PR number and branch.
 - The findings to fix. Copy each finding from the review with its `file:line` and failure scenario.
 - The items that the implementer must not change.
+- Read: the file sections of the findings and the test modules of the fixes, as `path:start-end`. Then add "(Read nothing else.)".
 
 Do not include a goal or background information.
