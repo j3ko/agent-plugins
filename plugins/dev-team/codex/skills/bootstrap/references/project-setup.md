@@ -48,7 +48,7 @@ For long-running commands and subagents, start the work once. If Codex sends a c
 The text in this file is the current version. When you change the text above,
 move the old text here first.
 
-Version 1. Each block had these two paragraphs, with no wait rule:
+Version 1. The Load lines were these two paragraphs. If the block had the wait rule, it had the same text and the same place as in the section "Wait rule":
 
 Load `/dev-team:orchestrate` (`$orchestrate` in Codex) before the first edit of each task that ends in a PR.
 
