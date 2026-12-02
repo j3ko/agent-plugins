@@ -34,7 +34,7 @@ Make sure that plugin installation does not silently change permissions, authent
 unrelated agent files or external services. Use temporary project directories to test
 installers.
 
-Use signed Conventional Commits, and use `gh` to open each PR. Get an independent review
-of each change to agent behavior. This includes a change to a skill, a role prompt, a
-reference, the role metadata in `adapters/` or `shared/dev-team/plugin.toml`, or this
-file.
+Use signed Conventional Commits, and use `gh` to open each PR. The main session gets an
+independent review of each change to agent behavior, with the reviewer role. This
+includes a change to a skill, a role prompt, a reference, the role metadata in
+`adapters/` or `shared/dev-team/plugin.toml`, or this file.
