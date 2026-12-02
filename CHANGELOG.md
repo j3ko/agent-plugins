@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.13.0](https://github.com/j3ko/agent-plugins/compare/v0.12.2...v0.13.0) (2026-12-02)
+
+
+### Features
+
+* **dev-team:** state the worktree setup once in .dev-team.toml ([#83](https://github.com/j3ko/agent-plugins/issues/83)) ([6a2b2f9](https://github.com/j3ko/agent-plugins/commit/6a2b2f9d03a66d1500c0761370463c208a2fcc3a))
+* **orchestrate:** report the cause of a Codex failure in dispatch.json ([#90](https://github.com/j3ko/agent-plugins/issues/90)) ([0a5d592](https://github.com/j3ko/agent-plugins/commit/0a5d5929396b9ccc5153643fb6dd82914d6fcdcd))
+
+
+### Bug Fixes
+
+* **codex:** state the output-size and temporary-file rules in each Codex role prompt ([#87](https://github.com/j3ko/agent-plugins/issues/87)) ([038568c](https://github.com/j3ko/agent-plugins/commit/038568c7dee92567bfe9383637772bcc96dd6c88))
+* **orchestrate:** a fix-up round updates the PR body ([#88](https://github.com/j3ko/agent-plugins/issues/88)) ([83eabd5](https://github.com/j3ko/agent-plugins/commit/83eabd50becc853df466069bb69cf0a868a8f689))
+* **orchestrate:** list the callers of a changed public item, and read a file before a spec states its contents ([#89](https://github.com/j3ko/agent-plugins/issues/89)) ([049e550](https://github.com/j3ko/agent-plugins/commit/049e550364d73a6a2a63ea3e30fd7356d80c2bce))
+* **orchestrate:** review a PR in another repository with a native Claude reviewer ([#91](https://github.com/j3ko/agent-plugins/issues/91)) ([e18eedf](https://github.com/j3ko/agent-plugins/commit/e18eedfe637587d5e13bcbbdc80723530aaa18cc))
+* **roles:** limit the start-up reading of a dev-team role ([#82](https://github.com/j3ko/agent-plugins/issues/82)) ([edf5688](https://github.com/j3ko/agent-plugins/commit/edf5688d7bf291a7bc92f554c634c1af54b72c4e))
+* **roles:** the main session arranges the independent review ([#85](https://github.com/j3ko/agent-plugins/issues/85)) ([dd502f8](https://github.com/j3ko/agent-plugins/commit/dd502f8b5cf67f0a31f33181121ab06ada88c6b6))
+
 ## [0.12.2](https://github.com/j3ko/agent-plugins/compare/v0.12.1...v0.12.2) (2026-11-25)
 
 
