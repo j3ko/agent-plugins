@@ -100,7 +100,7 @@ Different worktrees can use the same Git hooks.
 
 1. After you open the PR or push the fix-up, report the result.
 
-The main session checks CI.
+After you report the result, the main session checks CI and arranges the independent review of the PR. Do not start a review agent.
 
 ## Failure handling
 
