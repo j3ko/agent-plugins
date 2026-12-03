@@ -9,7 +9,10 @@ names, or else from the file that the [permissions] table of the
 configured policy of the destination stays in effect. The launcher does not install software and does not change
 persistent configuration.
 
-Exit status: 0 = the report is collected, 1 = the dispatch failed,
+A report whose first nonempty line gives Result: blocked has status blocked.
+Failure reasons take priority. Codex sessions can resume from an earlier dispatch.
+
+Exit status: 0 = the report is collected or blocked, 1 = the dispatch failed,
 2 = the arguments are not valid.
 """
 from __future__ import annotations
@@ -229,6 +232,39 @@ def collect_claude(events: Path, report: Path) -> tuple[list[str], list[str]]:
     return reasons, sorted(usage) if isinstance(usage, dict) else []
 
 
+def resume_thread(directory: Path, output: Path, expected: dict[str, str]) -> str:
+    """Validate the earlier dispatch and return its Codex thread ID."""
+    if expected["host"] != "codex":
+        raise UsageError("--resume requires --host codex")
+    if directory == output:
+        raise UsageError("--resume and --output-dir must differ")
+    try:
+        dispatch = json.loads((directory / "dispatch.json").read_text())
+    except json.JSONDecodeError as error:
+        raise UsageError(f"{directory}/dispatch.json is not valid JSON: {error}") from error
+    if not isinstance(dispatch, dict):
+        raise UsageError(f"{directory}/dispatch.json must be a JSON object")
+    for field, value in expected.items():
+        if dispatch.get(field) != value:
+            raise UsageError(f"--resume {field} differs from the current arguments")
+    try:
+        with (directory / "events.jsonl").open() as source:
+            event = json.loads(source.readline())
+    except json.JSONDecodeError as error:
+        raise UsageError(f"{directory}/events.jsonl has no valid first event") from error
+    if (not isinstance(event, dict) or event.get("type") != "thread.started"
+            or not isinstance(event.get("thread_id"), str) or not event["thread_id"].strip()):
+        raise UsageError(f"{directory}/events.jsonl must start with thread.started and a nonempty thread_id")
+    return event["thread_id"]
+
+
+def report_blocked(report: Path) -> bool:
+    """Check the Result field on the first nonempty report line."""
+    line = next((line for line in report.read_text().splitlines() if line.strip()), "")
+    line = line.lstrip(" \t-*#").replace("*", "").replace("_", "").strip()
+    return re.match(r"result:\s*blocked\b", line, re.IGNORECASE) is not None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--role", required=True, choices=ROLES)
@@ -242,6 +278,7 @@ def main() -> int:
                         "(Codex: TOML with sandbox_mode and approval_policy; Claude: settings JSON)")
     parser.add_argument("--project-defaults", help="Absolute path of the project's .dev-team.toml. Its [permissions] "
                         "table names the permission file of each host. --permissions has priority")
+    parser.add_argument("--resume", help="Absolute earlier Codex dispatch directory to resume")
     parser.add_argument("--dry-run", action="store_true", help="Print the settings and the command; write no files and do not launch")
     args = parser.parse_args()
 
@@ -271,7 +308,12 @@ def main() -> int:
         existing = [str(path) for path in files.values() if path.exists() or path.is_symlink()]
         if existing:
             raise UsageError("--output-dir has files of an earlier dispatch: " + ", ".join(existing))
-        role = role_body(args.role, args.host)
+        resumed_from = absolute(args.resume, "resume") if args.resume is not None else None
+        thread_id = resume_thread(resumed_from, output, {
+            "role": args.role, "host": args.host, "model": model, "effort": effort,
+            "worktree": str(worktree),
+        }) if resumed_from else None
+        role = role_body(args.role, args.host) if resumed_from is None else ""
         spec_text = spec.read_text()
         if not spec_text.strip():
             raise UsageError(f"--spec is empty: {spec}")
@@ -283,10 +325,11 @@ def main() -> int:
         permission_args, permission_summary = permission_arguments(args.host, permissions)
         # codex exec cannot select a custom role by name, so its handoff holds the role body.
         handoff = (f"# Role instructions\n\n{role.rstrip()}\n\n# Handoff\n\n{spec_text}"
-                   if args.host == "codex" else spec_text)
+                   if args.host == "codex" and resumed_from is None else spec_text)
         if not args.dry_run:
             output.mkdir(parents=True, exist_ok=True)
-            files["role_prompt"].write_text(role)
+            if resumed_from is None:
+                files["role_prompt"].write_text(role)
             files["handoff"].write_text(handoff)
     except (UsageError, OSError, UnicodeDecodeError) as error:
         # No launch occurred. An unreadable input file or output directory is a usage error too.
@@ -294,9 +337,10 @@ def main() -> int:
         return 2
 
     if args.host == "codex":
-        command = ["codex", *permission_args, "exec", "-C", str(worktree), "--model", model,
+        command = ["codex", *permission_args, "exec",
+                   *(["resume"] if resumed_from else ["-C", str(worktree)]), "--model", model,
                    "-c", f"model_reasoning_effort={json.dumps(effort)}",
-                   "--json", "-o", str(files["report"]), "-"]
+                   "--json", "-o", str(files["report"]), *([thread_id] if resumed_from else []), "-"]
     else:
         command = ["claude", "-p", "--append-system-prompt-file", str(files["role_prompt"]),
                    "--model", model, "--effort", effort, *permission_args]
@@ -310,6 +354,8 @@ def main() -> int:
         "worktree": str(worktree), "permissions": permission_summary, "command": command,
         "files": {name: str(path) for name, path in files.items()},
     }
+    if resumed_from:
+        summary.update({"resumed_from": str(resumed_from), "thread_id": thread_id})
     # Show the resolved settings before the launch, so that the caller can inspect them.
     print(json.dumps(summary, indent=2), file=sys.stderr, flush=True)
     if args.dry_run:
@@ -333,7 +379,7 @@ def main() -> int:
         if not files["report"].is_file() or not files["report"].read_text().strip():
             reasons.append("the report is missing or empty")
     summary.update({
-        "status": "failed" if reasons else "collected",
+        "status": "failed" if reasons else "blocked" if report_blocked(files["report"]) else "collected",
         "exit_status": exit_status, "reasons": reasons, "reported_models": models,
     })
     text = json.dumps(summary, indent=2)

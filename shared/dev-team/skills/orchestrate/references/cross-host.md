@@ -74,7 +74,9 @@ python3 "$skill_dir/scripts/launch_role.py" \
 
 Use `--project-defaults` if `.dev-team.toml` exists in the main checkout ([project defaults](project-defaults.md)). Add `--permissions "$permission_config"` for a file that the owner names for this task, or for the defaults below. `--permissions` has priority. All paths must be absolute. Use a new `--output-dir` outside the worktree for each dispatch. The launcher does not replace the files of an earlier dispatch.
 
-The launcher does these steps:
+To resume a blocked Codex role with a decision, add `--resume <earlier output dir>`. Use an absolute path and a new output directory. Keep the role, host, model, effort and worktree unchanged. The launcher reads `thread_id` from the first `thread.started` event in `events.jsonl` and checks `dispatch.json`. It passes the model, effort and permission arguments again. The handoff contains only the spec text. It does not write `role_prompt.md`. The summary adds `resumed_from` and `thread_id`. `codex exec resume` uses the process working directory; it has no `-C` option. Resume is for Codex only. A Claude role that the launcher starts cannot resume through it.
+
+For a new launch, the launcher does these steps:
 
 1. It copies the role instructions from its own package.
 2. It builds the handoff from the role instructions and the spec file.
@@ -112,7 +114,7 @@ These settings turn off the inner sandbox of Codex. The container or the machine
 - The `read-only` and `workspace-write` modes need `bwrap` namespaces. Many containers cannot create these namespaces. In such a container, every shell command fails with `bwrap: No permissions to create a new namespace`. With Codex CLI 0.171.0, the role then reported a block and changed no files.
 - A `codex exec` session does not ask for approvals, so `on-request` gives no protection. The value `never` records this behavior explicitly.
 
-Because the role has full access, state the limits of the role in the spec. For example, state the files in scope, "Do not merge" and the network operations that the role can do. A researcher or a reviewer has full access too. Its role instructions do not make the session read-only.
+Because the role has full access, state the limits of the role in the spec. Name hard boundaries, such as "Do not merge", "Do not push to the default branch", directories or packages that the role must not change, and permitted network operations. Forbid changes to credentials, deployments and settings. Do not copy the "In scope" list into the limits or the Permissions line, because a role treats a limit as a permission. A researcher or a reviewer has full access too. Its role instructions do not make the session read-only.
 
 For a fix-up, the limits include the edit of the body of the PR that the spec names, and no other PR.
 
@@ -128,7 +130,7 @@ This setting turns off the permission checks of Claude Code. The container or th
 - An allowlist does not anticipate all commands. In a test with an allowlist, Claude tried to write a file with `tee` and to delete its temporary directory with `rm`. The allowlist did not permit these shell commands, so Claude Code denied them. An allowance for `Edit` does not permit shell writes.
 - In print mode, Claude Code silently ignores a settings file that fails validation. Copy this JSON exactly.
 
-The limits for the default Codex permissions also apply here. In the spec, state the files in scope and "Do not merge". Also forbid changes to credentials, deployments and persistent settings. For a researcher, the launcher also removes the direct editing tools. Shell writes are still possible.
+The limits for the default Codex permissions also apply here. In the spec, name hard boundaries for merge, default-branch pushes, forbidden directories or packages, credentials, deployments, settings and network operations. For a researcher, the launcher also removes the direct editing tools. Shell writes are still possible.
 
 The owner can give the host a permission rule for this one command. Do not add or change that rule yourself.
 
@@ -136,7 +138,7 @@ The owner can give the host a permission rule for this one command. Do not add o
 
 | Exit status | Meaning |
 |---|---|
-| 0 | The launcher collected the report. |
+| 0 | The launcher collected the report. The status is `collected` or `blocked`. |
 | 1 | The dispatch failed. The `reasons` field gives the causes. |
 | 2 | The arguments or the input files are not valid. No launch occurred. |
 
@@ -164,7 +166,7 @@ Use `cause` to select the next action:
   `references/codex-role-rules.md`.
 - `other`: Read `error` and the end of `events.jsonl`.
 
-Exit status 0 does not show that the work is complete. The launcher does not detect Codex permission denials or blockers that the role reports. Read the report and do the checks in "Verify the result".
+Exit status 0 does not show that the work is complete. With no failure reasons, the launcher sets `status` to `blocked` if the first nonempty report line gives `Result: blocked`. It ignores case, leading list and heading marks, and bold or italic marks. Failure reasons take priority and give `failed`. This rule applies to both hosts. The launcher does not detect Codex permission denials that lack a blocked Result field. Read the report and do the checks in "Verify the result".
 
 ## Manual launch
 
@@ -223,8 +225,8 @@ An externally assigned worktree gives isolation for these CLI launches. Do not a
 2. Keep the task handle, the paths and the exit status.
 3. Do not wait longer than the timeout of a host tool.
 4. Capture the output of each role separately.
-5. If the model or effort changes, use a new session.
-6. Do not resume an unrelated latest session.
+5. After a `blocked` report, resume a Codex role with the decision from the main session. Use `--resume` with its earlier output directory. Resume only that session.
+6. If the model or effort changes, use a new session. For a fix-up after a long run, launch a new session. Each call of a resumed session carries the whole history. Its cost is not measured (compare #33).
 
 A bare detached process is not sufficient, because the orchestrator must be able to monitor and cancel the process.
 

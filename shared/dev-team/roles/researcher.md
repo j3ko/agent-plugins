@@ -39,7 +39,7 @@ If a check is blocked, report the missing access or the uncertainty. Do not pres
 
 ## Report
 
-Use these fields:
+Put the Result field on the first line. For a stop, start its value with `blocked`, for example `Result: blocked: <reason>`. Use these fields:
 
 - Result: Give the answer, or the blocked status.
 - Summary: Use a maximum of five bullets. Include the evidence and the limits of verification.

@@ -15,7 +15,7 @@ For each dispatch, CLI or native, fill "Setup" from `.dev-team.toml` in the main
 - Effort: <resolved supported level>
 - Working directory: <absolute assigned worktree path | native Claude role: the Agent tool assigns it>
 - Report destination: <final message | absolute path outside the reviewed source tree and outside the dispatch directory>
-- Permissions: <authorized project policy/config source and resolved launch settings>
+- Permissions: <authorized project policy/config source, resolved launch settings and hard limits: merge, default-branch pushes, forbidden areas, credentials, deployments, settings and network operations>
 - Setup: <the [setup] worktree value of .dev-team.toml | none | not set>
 
 ## Goal
@@ -37,8 +37,12 @@ For each dispatch, CLI or native, fill "Setup" from `.dev-team.toml` in the main
   Give the command that found them, such as `grep -rn '<name>'` or a compile of all
   targets after a stub change (`cargo check --workspace --all-targets` for Rust).
   Name each caller that is out of scope on purpose under "Out of scope".
+  A caller that depends on changed behavior through test setup or fixtures can show
+  only in a test run. The implementer fixes it as a supporting edit.
 
 ## Out of scope
+- Name the directories, packages and behaviors that the role must not change,
+  including callers that are out of scope. An edit there stays material.
 - `<path or area>`: <the reason it is out of scope, if the reason is not clear>
 
 ## Decisions already made

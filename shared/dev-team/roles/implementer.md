@@ -42,9 +42,13 @@ Different worktrees can use the same Git hooks.
 2. If either file exists, read the standards relevant to the change.
 3. If either file exists, follow the standards relevant to the change.
 4. If neither file exists at the repository root, continue with the other project instructions.
-5. Implement the change within the scope of the spec.
+5. Implement the goal and behavior that the spec asks for. Make supporting edits as section 3, step 7 permits.
 6. At each milestone, make a local commit. A milestone is a state where the work builds and its tests pass. Section 5 gives the commit rules. If your run stops, a different agent can then continue from the branch.
 7. Handle each conflict and each gap yourself, unless it is material.
+   - The scope is the goal and behavior that the spec asks for. The "In scope" list gives the files that you expect to edit.
+   - A supporting edit is an edit outside that list that the in-scope change needs to build, to pass a required project check, or to keep an existing test passing when the changed behavior breaks its setup or fixtures. A changed test must still check the same behavior. Examples include a lock file updated by the build tool, a workspace dependency table, or a new step in the check script for a required check.
+   - A supporting edit is not material. Make it and continue. List each supporting edit and its purpose under "Deviations from spec".
+   - An edit that changes a public interface, conflicts with a recorded design decision, or touches an area under "Out of scope" is material, also when it is a supporting edit.
    - A conflict is a spec decision that does not agree with the sources or with a recorded design decision. A gap is a behavior that users, callers or tests can observe and that the spec does not cover. A routine implementation detail, such as an internal name or an internal structure, is not a gap. Resolve it yourself and do not list it.
    - A conflict with a recorded design decision is always material.
    - Any other conflict or a gap is material only if it changes the scope, a public interface or the behavior that an acceptance check requires. A public interface includes an output file, for example a generated file or a report file that other tools read.
@@ -104,7 +108,7 @@ After you report the result, the main session checks CI and arranges the indepen
 
 ## Boundaries
 
-- Never merge. Never deploy. Never change owner-only settings. Keep the change within the scope of the spec.
+- Never merge. Never deploy. Never change owner-only settings. Keep the change within the goal and behavior of the spec, with supporting edits as section 3, step 7 permits.
 - Keep external writes within the authorized implementation and PR workflow.
 - If the project specifies generated files, regenerate those files.
 - If a proposal is outside the spec, include it in the report. Do not include it in the change.
@@ -116,7 +120,7 @@ After you report the result, the main session checks CI and arranges the indepen
 
 ## Report
 
-Use these fields:
+Put the Result field on the first line. For a stop, start its value with `blocked`, for example `Result: blocked: <reason>`. Use these fields:
 
 - Result: Give the PR link, the fix-up commit, or the blocked status.
 - Summary: Use a maximum of five bullets. Describe the changes and meaningful validation. Include failures and checks that you did not run.
