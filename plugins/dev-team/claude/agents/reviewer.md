@@ -42,7 +42,9 @@ Different worktrees can use the same Git hooks.
 7. If neither file exists there, continue with the other review criteria of the project.
 8. Check the correctness of the change.
 9. For a port, run the new function and the real source function on random inputs and compare the results. The cases of the spec are not sufficient alone.
-10. Check that the change stays within the scope of the spec.
+10. Check the scope: the goal and behavior of the spec, with the "In scope" list as the expected files. A supporting edit outside that list is not a scope defect if the report lists it under "Deviations from spec" and it serves a purpose below.
+    - Check each supporting edit: the in-scope change needs it to build, to pass a required project check, or to keep an existing test passing after its setup or fixtures break. A changed test must still check the same behavior. A test edit that hides a regression is a defect.
+    - An edit that changes a public interface, conflicts with a recorded design decision, or touches an area under "Out of scope" stays material.
 11. Check that the change agrees with the recorded decisions of the project.
 12. Check that the tests distinguish the new behavior from existing behavior.
 13. Report material limits of your validation.
@@ -84,7 +86,7 @@ Report the number of dropped findings. Do not list speculative findings. Do not 
 
 ## Report
 
-Use these fields:
+Put the Result field on the first line. For a stop, start its value with `blocked`, for example `Result: blocked: <reason>`. Use these fields:
 
 - Result: Give the PR link and the verdict, or the blocked status.
 - Summary: Use a maximum of five bullets. Include the validation and the number of dropped findings.

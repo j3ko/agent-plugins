@@ -70,7 +70,7 @@ Before you launch an implementer, make sure that the authorized workflow can com
 
 If publication is blocked, keep the required PR review pending. You can continue local inspection. Local inspection does not replace a review of the published PR head.
 
-If an agent reports that it is blocked, inspect the exact refusal. Keep the worktree of the agent available. Do not try the blocked action again with a different tool or permission mode. Continue the work that the block does not affect. Send missing design decisions back to the owner. Routine implementation details stay with the implementer.
+If an agent reports that it is blocked, inspect the exact refusal. Keep the worktree of the agent available. Do not try the blocked action again with a different tool or permission mode. Continue the work that the block does not affect. Send missing design decisions back to the owner. Routine implementation details stay with the implementer. For a Codex role that the launcher started, resume it with the decision ([cross-host handoffs](references/cross-host.md)).
 
 ## Cost and scope
 

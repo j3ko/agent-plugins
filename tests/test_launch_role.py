@@ -68,15 +68,25 @@ if name == "codex" and mode.startswith("failure-"):
         print("[]")
         print(json.dumps({{"type":"error","message":"later error"}}))
     raise SystemExit(1)
+report = "codex final report\\n" if name == "codex" else "claude final report"
+if mode.startswith("blocked"):
+    report = "\\nResult: blocked: decision needed\\n"
+if mode == "blocked-markup":
+    report = "\\n- **Result:** Blocked: decision needed\\n"
+if mode == "later-blocked":
+    report = "Result: complete\\nResult: blocked: later line\\n"
 if name == "codex":
+    print(json.dumps({{"type": "thread.started", "thread_id": "test-thread"}}))
     print(json.dumps({{"type": "event", "text": handoff}}))
     if mode != "empty":
-        Path(args[args.index("-o") + 1]).write_text("codex final report\\n")
+        Path(args[args.index("-o") + 1]).write_text(report)
+    if mode == "blocked-failed":
+        raise SystemExit(1)
 elif mode == "malformed":
     print("not json")
 else:
-    result = {{"type": "result", "subtype": "success", "is_error": mode == "error",
-              "result": "claude final report", "permission_denials": [],
+    result = {{"type": "result", "subtype": "success", "is_error": mode in ("error", "blocked-failed"),
+              "result": report, "permission_denials": [],
               "modelUsage": {{"claude-test-model": {{}}}}}}
     if mode == "denied":
         result["permission_denials"] = [{{"tool_name": "Bash"}}]
@@ -133,6 +143,98 @@ class LaunchRoleTests(unittest.TestCase):
 
     def codex_role(self, role):
         return self.shared_role(role).rstrip() + '\n\n' + self.codex_rules()
+
+    def test_blocked_report_status_for_both_hosts(self):
+        for host in ('codex', 'claude'):
+            for mode, status, exit_code in (
+                    ('blocked', 'blocked', 0), ('blocked-markup', 'blocked', 0),
+                    ('later-blocked', 'collected', 0), ('blocked-failed', 'failed', 1)):
+                with self.subTest(host=host, mode=mode):
+                    output = self.base / f'{host}-{mode}'
+                    result = self.launch('claude', host, '--output-dir', output,
+                                         mode=mode, expect=exit_code)
+                    summary = json.loads(result.stdout)
+                    self.assertEqual(summary['status'], status)
+                    self.assertEqual(json.loads((output / 'dispatch.json').read_text()), summary)
+
+    def earlier_dispatch(self):
+        earlier = self.base / 'earlier'
+        earlier.mkdir()
+        dispatch = dict(role='implementer', host='codex', model='test-model', effort='high',
+                        worktree=str(self.worktree))
+        (earlier / 'dispatch.json').write_text(json.dumps(dispatch))
+        (earlier / 'events.jsonl').write_text(json.dumps(
+            dict(type='thread.started', thread_id='earlier-thread')) + '\n')
+        return earlier
+
+    def test_codex_resume_uses_thread_permissions_and_spec_only(self):
+        earlier = self.earlier_dispatch()
+        permissions = self.base / 'permissions.toml'
+        permissions.write_text('sandbox_mode = "danger-full-access"\napproval_policy = "never"\n')
+        result = self.launch('claude', 'codex', '--resume', earlier, '--permissions', permissions)
+        record = self.recorded()
+        self.assertEqual(record['args'], [
+            '-c', 'sandbox_mode="danger-full-access"', '-c', 'approval_policy="never"',
+            'exec', 'resume', '--model', 'test-model', '-c', 'model_reasoning_effort="high"',
+            '--json', '-o', str(self.output / 'report.md'), 'earlier-thread', '-'])
+        self.assertEqual(record['cwd'], str(self.worktree))
+        self.assertEqual(record['stdin'], self.spec.read_text())
+        self.assertEqual((self.output / 'handoff.md').read_text(), self.spec.read_text())
+        self.assertFalse((self.output / 'role_prompt.md').exists())
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary['resumed_from'], str(earlier))
+        self.assertEqual(summary['thread_id'], 'earlier-thread')
+        self.assertEqual(json.loads((self.output / 'dispatch.json').read_text()), summary)
+
+    def test_codex_resume_dry_run_writes_no_files(self):
+        earlier = self.earlier_dispatch()
+        result = self.launch('codex', 'codex', '--resume', earlier, '--dry-run')
+        self.assertEqual(json.loads(result.stdout)['thread_id'], 'earlier-thread')
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.record.exists())
+
+    def test_resume_refuses_invalid_inputs_before_launch(self):
+        cases = ('missing-dispatch', 'unreadable-dispatch', 'invalid-dispatch', 'nonobject-dispatch',
+                 'missing-events', 'unreadable-events', 'missing-thread', 'empty-thread',
+                 'wrong-event', 'invalid-event', 'nonobject-event', 'model', 'effort',
+                 'role', 'host', 'worktree', 'claude', 'same-output', 'relative', 'empty-path')
+        for case in cases:
+            with self.subTest(case=case):
+                earlier = self.base / f'earlier-{case}'
+                earlier.mkdir()
+                dispatch = dict(role='implementer', host='codex', model='test-model', effort='high',
+                                worktree=str(self.worktree))
+                if case in dispatch:
+                    dispatch[case] = 'changed'
+                metadata = earlier / 'dispatch.json'
+                if case != 'missing-dispatch':
+                    if case == 'unreadable-dispatch':
+                        metadata.mkdir()
+                    else:
+                        metadata.write_text('invalid' if case == 'invalid-dispatch' else
+                                            '[]' if case == 'nonobject-dispatch' else json.dumps(dispatch))
+                events = earlier / 'events.jsonl'
+                if case == 'unreadable-events':
+                    events.mkdir()
+                elif case != 'missing-events':
+                    event = dict(type='thread.started', thread_id='earlier-thread')
+                    if case == 'missing-thread':
+                        del event['thread_id']
+                    elif case == 'empty-thread':
+                        event['thread_id'] = ''
+                    elif case == 'wrong-event':
+                        event['type'] = 'turn.completed'
+                    events.write_text('invalid' if case == 'invalid-event' else
+                                      '[]' if case == 'nonobject-event' else json.dumps(event))
+                output = earlier if case == 'same-output' else self.output
+                resume = 'relative' if case == 'relative' else '' if case == 'empty-path' else earlier
+                result = self.launch('claude', 'claude' if case == 'claude' else 'codex',
+                                     '--resume', resume, '--output-dir', output, expect=2)
+                self.assertNotIn('unrecognized arguments', result.stderr)
+                if case in dispatch:
+                    self.assertIn(case, result.stderr)
+                self.assertFalse(self.record.exists())
+                self.assertFalse((output / 'handoff.md').exists())
 
     def test_codex_rules_follow_destination_host(self):
         for package, host in (('claude', 'codex'), ('codex', 'codex'), ('codex', 'claude')):
