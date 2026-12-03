@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/j3ko/agent-plugins/compare/v0.13.0...v0.13.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **orchestrate:** continue on a supporting edit; resume a blocked Codex role ([#93](https://github.com/j3ko/agent-plugins/issues/93)) ([9b01f18](https://github.com/j3ko/agent-plugins/commit/9b01f184b62702111240ab0aef45e6ce2992650c))
+
 ## [0.13.0](https://github.com/j3ko/agent-plugins/compare/v0.12.2...v0.13.0) (2026-12-02)
 
 
