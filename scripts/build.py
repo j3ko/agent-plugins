@@ -31,20 +31,37 @@ def outputs(root: Path) -> dict[str, str]:
     result[f"{base}/codex/.codex-plugin/plugin.json"] = json_file(
         {**identity, "skills": "./skills/"}
     )
-    for host in ("claude", "codex"):
-        adapter = tomllib.loads((root / f"adapters/{host}.toml").read_text())
+    references = source / "skills/orchestrate/references"
+    common_rules = (references / "role-rules.md").read_text()
+    if "## Waiting" not in common_rules.splitlines():
+        raise ValueError("role-rules.md: missing Waiting section")
+    adapters = {
+        path.stem: tomllib.loads(path.read_text())
+        for path in sorted((root / "adapters").glob("*.toml"))
+    }
+    rule_files = {}
+    for host, adapter in adapters.items():
+        filename = adapter.get("role_rules")
+        if not isinstance(filename, str) or not filename or Path(filename).name != filename:
+            raise ValueError(f"{host}: role_rules must name a host role rules file")
+        path = references / filename
+        if not path.is_file() or path.is_symlink():
+            raise ValueError(f"{host}: role rules file does not exist as a regular file: {filename}")
+        if "## Waiting" not in path.read_text().splitlines():
+            raise ValueError(f"{host}: {filename} has no Waiting section")
+        rule_files[host] = filename
+    for host, adapter in adapters.items():
         if set(adapter["roles"]) != set(meta["roles"]):
             raise ValueError(f"{host}: adapter and shared roles differ")
         for name, role in meta["roles"].items():
             prompt = (source / f"roles/{name}.md").read_text()
+            prompt = prompt.rstrip() + "\n\n" + common_rules.rstrip() + "\n\n" + (references / rule_files[host]).read_text()
             settings = adapter["roles"][name]
             if host == "claude":
                 header = {"name": name, "description": role["description"], **settings}
                 fields = "\n".join(f"{key}: {json.dumps(value, ensure_ascii=False)}" for key, value in header.items())
                 result[f"{base}/claude/agents/{name}.md"] = f"---\n{fields}\n---\n\n{prompt}"
             else:
-                rules = (source / "skills/orchestrate/references/codex-role-rules.md").read_text()
-                prompt = prompt.rstrip() + "\n\n" + rules
                 fields = {
                     "name": f"dev-team-{name}",
                     "description": role["description"],
@@ -56,7 +73,8 @@ def outputs(root: Path) -> dict[str, str]:
                 # Parse what we emit, including escaped Markdown and Unicode.
                 if tomllib.loads(text)["developer_instructions"] != prompt:
                     raise ValueError(f"{name}: instruction serialization changed content")
-                result[f"{base}/codex/agents/dev-team-{name}.toml"] = text
+                result[f"{base}/{host}/agents/dev-team-{name}.toml"] = text
+        result[f"{base}/{host}/skills/orchestrate/references/role-rules.json"] = json_file(rule_files)
         for path in sorted((source / "skills").rglob("*")):
             if path.is_symlink():
                 raise ValueError(f"Shared skill sources must be regular files: {path}")

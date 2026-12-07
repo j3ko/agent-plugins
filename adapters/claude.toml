@@ -1,3 +1,5 @@
+role_rules = "claude-role-rules.md"
+
 [roles.implementer]
 model = "sonnet"
 effort = "medium"

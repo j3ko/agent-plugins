@@ -40,6 +40,15 @@ For each dispatch, CLI or native, fill "Setup" from `.dev-team.toml` in the main
   A caller that depends on changed behavior through test setup or fixtures can show
   only in a test run. The implementer fixes it as a supporting edit.
 
+- For work that can run longer than a few minutes, the spec gives the wait command.
+  Choose one form:
+  1. The role waits. Give the blocking wait command, or one shell command that
+     checks the job, sleeps a few minutes and repeats until the job ends. Give a
+     timeout for the wait. Use the host's "Waiting" section to select the tool.
+  2. The main session waits. The role starts the work, commits what is ready and
+     reports. The main session waits by its own wait rule. Then it launches a new
+     role, or resumes the stopped role, to record the result.
+
 ## Out of scope
 - Name the directories, packages and behaviors that the role must not change,
   including callers that are out of scope. An edit there stays material.

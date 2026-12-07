@@ -4,8 +4,9 @@ To start this workflow, use `$orchestrate` or select the installed plugin skill.
 The orchestrator reads the role instructions from the package that supplied that
 skill. A plugin update then updates the role instructions for the workflow.
 
-Each Codex role prompt includes the output size and temporary file rules in
-`codex-role-rules.md`; do not copy these rules into a spec.
+Each Codex role prompt includes `role-rules.md` and `codex-role-rules.md`.
+These files give the shared rules and the Codex tools and runtime rules.
+Use their "Waiting" sections for waits. Keep the other runtime rules out of a spec.
 
 ## Native dispatch
 

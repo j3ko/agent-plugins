@@ -54,3 +54,18 @@ Put the Result field on the first line. For a stop, start its value with `blocke
 - Deviations from spec: List deviations from the spec. If there are no deviations, write "none".
 - Open questions: List facts that you did not verify. If there are no such facts, write "none".
 - For the owner: List actions that only the owner can perform. If there are no such actions, write "none".
+
+# Role rules
+
+## Waiting
+
+While work runs, the wait costs no model turns, except when a tool time limit returns control. Start the work once. Then wait in one blocking call, or wait for a completion notification from the host. This rule applies to local commands, subagents and external jobs, such as jobs on another host, CI runs and remote queues. If the project has a blocking wait command for the job, use it. Otherwise, run one shell command that checks the job, sleeps a few minutes and repeats until the job ends. If a tool time limit returns control while the work still runs, continue the same wait. When the wait ends, collect the final output and exit status. Confirm that the tool call succeeded before you report a task, wait or notification.
+
+# Claude Code runtime
+
+## Waiting
+
+- In the main session, start long work with Bash `run_in_background`. Use this method for a check-and-sleep loop too. Wait for the exit notification.
+- In a role, use a foreground Bash call with the longest permitted `timeout`. If the call returns at the limit while the work still runs, make another foreground wait call for the same work. A role can run in print mode (`-p`), where commands stop when the session exits. Keep the role active until its work ends.
+- The default Bash `timeout` ceiling is 600000 ms (10 minutes). `BASH_MAX_TIMEOUT_MS` can raise it. At a foreground timeout, Claude Code usually moves the command to the background. Keep its task handle for the next wait call.
+- For a native subagent, use the blocking Agent call or its background completion notification.

@@ -74,6 +74,8 @@ If an agent reports that it is blocked, inspect the exact refusal. Keep the work
 
 ## Cost and scope
 
+The main session waits by the "Waiting" section of [role-rules.md](references/role-rules.md) and its host file: [codex-role-rules.md](references/codex-role-rules.md) or [claude-role-rules.md](references/claude-role-rules.md).
+
 - Run independent work in parallel only after you assign files and worktrees that do not overlap.
 - During planning or discussion, do not delegate, unless the user requests it. A design document that ends in a PR is not planning. It goes through the workflow (see "When the workflow applies").
 - Keep handoffs, source reads and reports concise.

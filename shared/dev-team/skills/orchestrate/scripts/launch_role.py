@@ -62,15 +62,24 @@ def role_body(role: str, host: str) -> str:
             raise UsageError(f"Role instructions for {role} not found near {PACKAGE}")
     if not body.strip():
         raise UsageError(f"Role instructions for {role} are empty")
-    rules_path = Path(__file__).resolve().parents[1] / "references/codex-role-rules.md"
-    rules = rules_path.read_text().strip()
-    if not rules:
-        raise UsageError(f"{rules_path}: Codex runtime rules are empty")
-    has_rules = body.rstrip().endswith("\n\n" + rules)
-    if host == "codex" and not has_rules:
-        body = body.rstrip() + "\n\n" + rules + "\n"
-    elif host == "claude" and has_rules:
-        body = body.rstrip()[:-len(rules)].rstrip() + "\n"
+    references = Path(__file__).resolve().parents[1] / "references"
+    rule_files = json.loads((references / "role-rules.json").read_text())
+
+    def read_rules(filename: str) -> str:
+        path = references / filename
+        text = path.read_text().strip()
+        if "## Waiting" not in text.splitlines():
+            raise UsageError(f"{path}: missing Waiting section")
+        return text
+
+    common = read_rules("role-rules.md")
+    for filename in sorted(set(rule_files.values())):
+        rules = read_rules(filename)
+        suffix = "\n\n" + common + "\n\n" + rules
+        if body.rstrip().endswith(suffix):
+            body = body.rstrip()[:-len(suffix)]
+    rules = read_rules(rule_files[host])
+    body = body.rstrip() + "\n\n" + common + "\n\n" + rules + "\n"
     return body
 
 

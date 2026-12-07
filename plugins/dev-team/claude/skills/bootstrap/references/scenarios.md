@@ -18,8 +18,8 @@ two names lead to it.
 | No agent files, and symlinks do not work | Create `AGENTS.md` with the block. Create `CLAUDE.md` that holds a block whose only content is the line `@AGENTS.md`. State this fallback in the plan. |
 | `CLAUDE.md` links or imports `AGENTS.md`, or the reverse | Edit the real file once. |
 | `AGENTS.md` only | Put the block in it. Offer a `CLAUDE.md` symlink, because Claude Code does not read `AGENTS.md`. |
-| `CLAUDE.md` only | Put the block in it. If Codex is installed, or the user wants the wait rule, offer two options: create `AGENTS.md` with its own block, or move the content to `AGENTS.md` and link `CLAUDE.md` to it. Recommend the option with the fewest changes. |
-| Two separate files | Put a block in each. Put the wait rule only in the file that Codex loads: `AGENTS.md`, or the `AGENTS.override.md` that the user chose (see "Files that the skill only reads"). |
+| `CLAUDE.md` only | Put the block in it. If Codex is installed, offer two options: create `AGENTS.md` with its own block, or move the content to `AGENTS.md` and link `CLAUDE.md` to it. Recommend the option with the fewest changes. |
+| Two separate files | Put a block in each. If the plan includes the wait rule, put it in each block. |
 
 Symlinks do not work if `git config core.symlinks` is `false`, or if the
 system is Windows without the right to create symlinks.
@@ -60,10 +60,8 @@ Codex is installed if at least one of these is true:
 - The project has a `.codex/` directory.
 
 If Codex is installed, put the wait rule in the plan. If it is not installed,
-ask the user whether to include the wait rule. The wait rule goes only in a file
-that Codex loads. If the user wants it, and no such file exists or is planned,
-offer to create `AGENTS.md` with the same options as the `CLAUDE.md` only row
-above.
+ask the user whether to include the wait rule. If the plan includes the wait
+rule, put it in each installed block for either host. An import block keeps only `@AGENTS.md`.
 
 ## Project defaults
 
@@ -125,7 +123,7 @@ Find each start and end line before you plan an edit.
 | Marked import block (only the line `@AGENTS.md`) | A bootstrap installation. No change. |
 | Unmarked file that holds only `@AGENTS.md` | A best-effort match. Propose to wrap the line in markers. |
 | Symlink to the file that has the setup block | No change. It cannot hold a marker. Recognize it by its target. |
-| One well-formed block, text equal to a known version | Replace the contents with the current text. |
+| One well-formed block, text equal to a known version | Replace the contents with the current text. If the old block has the wait rule, keep the wait rule in the new block. |
 | One well-formed block, text equal to no known version | The user edited it. Show the difference and ask. |
 | More than one block | Propose to merge them into one block. |
 | Malformed markers: a start with no end, nested markers or reversed order | Stop the plan for this file. Report it and ask. |
