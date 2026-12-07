@@ -31,16 +31,48 @@ class PackageTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
 
-    def codex_rules(self):
-        return (self.root / 'shared/dev-team/skills/orchestrate/references/codex-role-rules.md').read_text()
+    def rules(self, host):
+        references = self.root / 'shared/dev-team/skills/orchestrate/references'
+        adapter = tomllib.loads((self.root / f'adapters/{host}.toml').read_text())
+        return ((references / 'role-rules.md').read_text().rstrip() + '\n\n'
+                + (references / adapter['role_rules']).read_text())
 
-    def test_runtime_rules_apply_only_to_codex_roles(self):
-        for role in ('implementer', 'researcher', 'reviewer'):
-            with self.subTest(role=role):
-                codex = tomllib.loads((self.root / f'plugins/dev-team/codex/agents/dev-team-{role}.toml').read_text())
-                claude = (self.root / f'plugins/dev-team/claude/agents/{role}.md').read_text()
-                self.assertTrue(codex['developer_instructions'].endswith('\n\n' + self.codex_rules()))
-                self.assertNotIn(self.codex_rules().strip(), claude)
+    def test_rules_apply_to_every_role_on_every_adapter(self):
+        roles = tomllib.loads((self.root / 'shared/dev-team/plugin.toml').read_text())['roles']
+        for adapter in (self.root / 'adapters').glob('*.toml'):
+            host = adapter.stem
+            for role in roles:
+                with self.subTest(host=host, role=role):
+                    if host == 'claude':
+                        body = (self.root / f'plugins/dev-team/{host}/agents/{role}.md').read_text()
+                    else:
+                        body = tomllib.loads((self.root / f'plugins/dev-team/{host}/agents/dev-team-{role}.toml').read_text())['developer_instructions']
+                    self.assertTrue(body.endswith('\n\n' + self.rules(host)))
+
+    def test_build_rejects_missing_host_rules_and_waiting_section(self):
+        adapter = self.root / 'adapters/codex.toml'
+        original = adapter.read_text()
+        for setting, error in (
+                ('', 'role_rules must name'),
+                ('role_rules = "absent.md"\n', 'does not exist'),
+                ('role_rules = "codex.md"\n', 'has no Waiting section'),
+                ('role_rules = "../outside.md"\n', 'role_rules must name')):
+            with self.subTest(setting=setting):
+                adapter.write_text(setting + original.split('\n', 1)[1])
+                result = self.run_script('build.py', ok=False)
+                self.assertIn(error, result.stderr)
+
+    def test_build_discovers_a_new_adapter_and_uses_its_rules(self):
+        adapter = self.root / 'adapters/another.toml'
+        adapter.write_text((self.root / 'adapters/codex.toml').read_text().replace(
+            'codex-role-rules.md', 'another-rules.md'))
+        references = self.root / 'shared/dev-team/skills/orchestrate/references'
+        (references / 'another-rules.md').write_text('# Another runtime\n\n## Waiting\n\nUse the host wait tool.\n')
+        self.run_script('build.py')
+        body = tomllib.loads((self.root / 'plugins/dev-team/another/agents/dev-team-reviewer.toml').read_text())['developer_instructions']
+        self.assertTrue(body.endswith('\n\n' + self.rules('another')))
+        mapping = self.root / 'plugins/dev-team/another/skills/orchestrate/references/role-rules.json'
+        self.assertEqual(json.loads(mapping.read_text())['another'], 'another-rules.md')
 
     def test_shared_edit_updates_both_native_prompts_without_serialization_loss(self):
         source = self.root / 'shared/dev-team/roles/reviewer.md'
@@ -50,9 +82,9 @@ class PackageTests(unittest.TestCase):
         self.run_script('build.py')
         claude = (self.root / 'plugins/dev-team/claude/agents/reviewer.md').read_text().split('---', 2)[2].lstrip()
         codex = tomllib.loads((self.root / 'plugins/dev-team/codex/agents/dev-team-reviewer.toml').read_text())
-        self.assertEqual(claude, source.read_text())
+        self.assertEqual(claude, source.read_text().rstrip() + '\n\n' + self.rules('claude'))
         self.assertEqual(codex['developer_instructions'],
-                         source.read_text().rstrip() + '\n\n' + self.codex_rules())
+                         source.read_text().rstrip() + '\n\n' + self.rules('codex'))
         self.assertNotIn('model_reasoning_effort', codex)
         self.assertNotIn('model', codex)
         self.run_script('build.py', '--check')
@@ -67,7 +99,7 @@ class PackageTests(unittest.TestCase):
                     self.assertNotIn('model_reasoning_effort', config)
                     self.assertEqual(config['developer_instructions'],
                                      (self.root / f'shared/dev-team/roles/{role}.md').read_text().rstrip()
-                                     + '\n\n' + self.codex_rules())
+                                     + '\n\n' + self.rules('codex'))
 
     def test_codex_package_has_no_hooks(self):
         package = self.root / 'plugins/dev-team/codex'
@@ -91,7 +123,8 @@ class PackageTests(unittest.TestCase):
             self.assertFalse(any(p.is_symlink() for p in copied.rglob('*')))
             skill = copied / 'skills/orchestrate/SKILL.md'
             self.assertEqual(skill.read_bytes(), (self.root / 'shared/dev-team/skills/orchestrate/SKILL.md').read_bytes())
-            for reference in ('claude.md', 'codex.md', 'cross-host.md', 'project-defaults.md', 'spec-template.md'):
+            for reference in ('claude.md', 'codex.md', 'cross-host.md', 'project-defaults.md', 'spec-template.md',
+                              'role-rules.md', 'codex-role-rules.md', 'claude-role-rules.md'):
                 self.assertTrue((skill.parent / 'references' / reference).is_file())
                 self.assertEqual((skill.parent / 'references' / reference).read_bytes(),
                                  (self.root / 'shared/dev-team/skills/orchestrate/references' / reference).read_bytes())

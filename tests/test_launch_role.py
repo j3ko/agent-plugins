@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -141,8 +142,14 @@ class LaunchRoleTests(unittest.TestCase):
     def codex_rules(self):
         return (self.root / 'shared/dev-team/skills/orchestrate/references/codex-role-rules.md').read_text()
 
+    def host_role(self, role, host):
+        references = self.root / 'shared/dev-team/skills/orchestrate/references'
+        return (self.shared_role(role).rstrip() + '\n\n'
+                + (references / 'role-rules.md').read_text().rstrip() + '\n\n'
+                + (references / f'{host}-role-rules.md').read_text())
+
     def codex_role(self, role):
-        return self.shared_role(role).rstrip() + '\n\n' + self.codex_rules()
+        return self.host_role(role, 'codex')
 
     def test_blocked_report_status_for_both_hosts(self):
         for host in ('codex', 'claude'):
@@ -236,27 +243,50 @@ class LaunchRoleTests(unittest.TestCase):
                 self.assertFalse(self.record.exists())
                 self.assertFalse((output / 'handoff.md').exists())
 
-    def test_codex_rules_follow_destination_host(self):
-        for package, host in (('claude', 'codex'), ('codex', 'codex'), ('codex', 'claude')):
-            with self.subTest(package=package, host=host):
-                output = self.base / f'{package}-{host}'
-                self.launch(package, host, '--output-dir', output)
-                for name in ('role_prompt.md', 'handoff.md'):
-                    body = (output / name).read_text()
-                    self.assertEqual(body.count(self.codex_rules().strip()), int(host == 'codex'))
+    def test_launcher_matches_generated_rules_for_each_source_and_destination(self):
+        for package in ('claude', 'codex'):
+            for host in ('claude', 'codex'):
+                for role in ('implementer', 'researcher', 'reviewer'):
+                    with self.subTest(package=package, host=host, role=role):
+                        output = self.base / f'{package}-{host}-{role}'
+                        self.launch(package, host, '--output-dir', output, role=role)
+                        body = (output / 'role_prompt.md').read_text()
+                        self.assertEqual(body, self.host_role(role, host))
+                        if host == 'codex':
+                            native = self.root / f'plugins/dev-team/codex/agents/dev-team-{role}.toml'
+                            self.assertEqual(body, tomllib.loads(native.read_text())['developer_instructions'])
+                        else:
+                            native = self.root / f'plugins/dev-team/claude/agents/{role}.md'
+                            self.assertEqual(body, native.read_text().split('---', 2)[2].lstrip())
 
-    def test_missing_or_empty_codex_rules_are_usage_errors(self):
-        for host, content in (('codex', None), ('codex', ' \n'), ('claude', None), ('claude', ' \n')):
-            with self.subTest(host=host, content=content):
-                rules = self.launcher('claude').parents[1] / 'references/codex-role-rules.md'
-                if content is None:
-                    if rules.exists():
-                        rules.unlink()
-                else:
-                    rules.write_text(content)
-                self.launch('claude', host, expect=2)
-                self.assertFalse(self.output.exists())
-                self.assertFalse(self.record.exists())
+    def test_missing_or_empty_rules_are_usage_errors(self):
+        references = self.launcher('claude').parents[1] / 'references'
+        for filename in ('role-rules.md', 'codex-role-rules.md', 'claude-role-rules.md'):
+            rules = references / filename
+            original = rules.read_text()
+            for host in ('codex', 'claude'):
+                for content in (None, ' \n'):
+                    with self.subTest(filename=filename, host=host, content=content):
+                        if content is None:
+                            rules.unlink()
+                        else:
+                            rules.write_text(content)
+                        self.launch('claude', host, expect=2)
+                        self.assertFalse(self.output.exists())
+                        self.assertFalse(self.record.exists())
+                        rules.write_text(original)
+
+    def test_launcher_uses_adapter_rule_filename(self):
+        adapter = self.root / 'adapters/claude.toml'
+        adapter.write_text(adapter.read_text().replace('claude-role-rules.md', 'custom-rules.md'))
+        references = self.root / 'shared/dev-team/skills/orchestrate/references'
+        rules = '# Custom runtime\n\n## Waiting\n\nUse the custom host wait tool.\n'
+        (references / 'custom-rules.md').write_text(rules)
+        subprocess.run([sys.executable, str(self.root / 'scripts/build.py')], check=True, capture_output=True)
+        self.launch('codex', 'claude')
+        body = (self.output / 'role_prompt.md').read_text()
+        self.assertTrue(body.endswith('\n\n' + rules))
+        self.assertNotIn(self.codex_rules().strip(), body)
 
     def test_codex_launch_from_claude_package_passes_authorized_permissions_and_collects_report(self):
         permissions = self.base / 'codex-permissions.toml'
@@ -348,7 +378,7 @@ class LaunchRoleTests(unittest.TestCase):
             '--effort', 'high', '--settings', str(settings), '--output-format', 'json'])
         self.assertEqual(record['cwd'], str(self.worktree))
         self.assertEqual(record['stdin'], self.spec.read_text())
-        self.assertEqual(role_prompt.read_text(), self.shared_role('implementer'))
+        self.assertEqual(role_prompt.read_text(), self.host_role('implementer', 'claude'))
         self.assertEqual((self.output / 'report.md').read_text(), 'claude final report')
         summary = json.loads(result.stdout)
         self.assertEqual(summary['status'], 'collected')
@@ -366,7 +396,7 @@ class LaunchRoleTests(unittest.TestCase):
 
     def test_claude_researcher_keeps_editing_tool_exclusions(self):
         self.launch('claude', 'claude', role='researcher')
-        self.assertEqual((self.output / 'role_prompt.md').read_text(), self.shared_role('researcher'))
+        self.assertEqual((self.output / 'role_prompt.md').read_text(), self.host_role('researcher', 'claude'))
         arguments = self.recorded()['args']
         position = arguments.index('--disallowedTools')
         self.assertEqual(arguments[position + 1:position + 4], ['Edit', 'Write', 'NotebookEdit'])

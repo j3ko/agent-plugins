@@ -101,7 +101,8 @@ Read each changed file again. Make sure that:
 - Each link resolves.
 - The text in each setup block equals the text that the plan chose for that
   file: the text in `references/project-setup.md`, with or without the wait
-  rule.
+  rule. If the plan includes it, each installed block has the wait rule. An
+  import block keeps only `@AGENTS.md`.
 
 Verify any setup change as specified in "Project defaults" in
 [`references/scenarios.md`](references/scenarios.md#project-defaults).

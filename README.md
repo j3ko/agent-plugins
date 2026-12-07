@@ -47,9 +47,11 @@ always loads: `AGENTS.md` for Codex, `CLAUDE.md` for Claude Code, or both throug
 > or edit technical prose: documentation, agent instructions, code comments, commit
 > messages, PR descriptions and issues.
 
-To enable the wait rule for long-running work in Codex, add this line to `AGENTS.md`:
+To enable the wait rule for long work, add this paragraph to each setup block in
+`AGENTS.md`, `AGENTS.override.md` or `CLAUDE.md`. An import block keeps only
+`@AGENTS.md`:
 
-> For long-running commands and subagents, start the work once. If Codex sends a completion notification, wait for it before checking. Otherwise, prefer a blocking wait. For background commands, keep the session ID and call `write_stdin` with empty input and the longest supported `yield_time_ms`. For commands that run to completion, set `timeout_ms` long enough to finish. For subagents, use `wait_agent` with a timeout of several minutes. Use the wait tools in place of `sleep` or repeated log reads. Collect the final output and exit status. Confirm that the tool call succeeded before you report a task, wait or notification.
+> While work runs, the wait costs no model turns, except when a tool time limit returns control. Start the work once. Then wait in one blocking call, or wait for a completion notification from the host. This rule applies to local commands, subagents and external jobs, such as jobs on another host, CI runs and remote queues. If the project has a blocking wait command for the job, use it. Otherwise, run one shell command that checks the job, sleeps a few minutes and repeats until the job ends. If a tool time limit returns control while the work still runs, continue the same wait. When the wait ends, collect the final output and exit status. Confirm that the tool call succeeded before you report a task, wait or notification. Codex: use a background session and `write_stdin` with empty input and `yield_time_ms` 300000 until it exits; use `timeout_ms` for a command whose known run time is shorter than the timeout; use `wait_agent` for a subagent (maximum 3600000 ms). If Codex sends a completion notification, wait for it before checking. Claude Code: in the main session, use Bash `run_in_background` and its exit notification; in a role, use foreground Bash waits with the longest permitted `timeout` (default ceiling 600000 ms, raised by `BASH_MAX_TIMEOUT_MS`), and continue the foreground wait on the same task at the limit; use a blocking Agent call or its completion notification for a native subagent.
 
 The orchestrate skill tells when the workflow applies. The writing-for-agents skill gives
 the language rules. Put only the rules of the project in the project instructions, for

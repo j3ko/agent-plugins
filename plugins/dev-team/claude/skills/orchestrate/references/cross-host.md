@@ -32,6 +32,9 @@ A worktree separates files. It does not separate permissions.
 The launcher does this step. For a manual launch, do these steps:
 
 1. Copy the role instructions from the installed package of the caller.
+   Keep `role-rules.md`. Replace the caller host rules with the destination
+   host rules: `codex-role-rules.md` or `claude-role-rules.md`.
+   The package includes `role-rules.json`, which maps adapters to their host rules.
 2. Save that exact body as `role_prompt`.
 
 This procedure also works when the destination has no dev-team plugin installed. The location of the instructions under the package root is different for each host:
@@ -223,7 +226,7 @@ An externally assigned worktree gives isolation for these CLI launches. Do not a
 
 1. For long work, use the managed background-process facility of the orchestrator host.
 2. Keep the task handle, the paths and the exit status.
-3. Do not wait longer than the timeout of a host tool.
+3. Use the "Waiting" sections of `role-rules.md` and the host rules of the orchestrator.
 4. Capture the output of each role separately.
 5. After a `blocked` report, resume a Codex role with the decision from the main session. Use `--resume` with its earlier output directory. Resume only that session.
 6. If the model or effort changes, use a new session. For a fix-up after a long run, launch a new session. Each call of a resumed session carries the whole history. Its cost is not measured (compare #33).
