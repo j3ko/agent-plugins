@@ -55,8 +55,17 @@ class BootstrapTests(unittest.TestCase):
     def test_previous_wait_block_is_known_and_has_an_upgrade_rule(self):
         reference = (ROOT / SKILL / 'references/project-setup.md').read_text()
         known = reference.split('## Known versions', 1)[1]
-        old = (ROOT / 'AGENTS.md').read_text().split('For long-running commands', 1)[1].split('\n\n', 1)[0]
-        old = 'For long-running commands' + old
+        old = (
+            'For long-running commands and subagents, start the work once. '
+            'If Codex sends a completion notification, wait for it before checking. '
+            'Otherwise, prefer a blocking wait. For background commands, keep the session ID '
+            'and call `write_stdin` with empty input and the longest supported `yield_time_ms`. '
+            'For commands that run to completion, set `timeout_ms` long enough to finish. '
+            'For subagents, use `wait_agent` with a timeout of several minutes. '
+            'Use the wait tools in place of `sleep` or repeated log reads. '
+            'Collect the final output and exit status. Confirm that the tool call succeeded '
+            'before you report a task, wait or notification.'
+        )
         self.assertIn(old, known)
         self.assertNotIn(old, reference.split('## Known versions', 1)[0])
         self.assertIn('Version 2. The Load lines were the current Load lines.', known)
