@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.2](https://github.com/j3ko/agent-plugins/compare/v0.13.1...v0.13.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **dev-team:** give every host and role one wait rule ([#96](https://github.com/j3ko/agent-plugins/issues/96)) ([90a7a15](https://github.com/j3ko/agent-plugins/commit/90a7a152c454ec366cf38367ae66ca2b81b721b1))
+
 ## [0.13.1](https://github.com/j3ko/agent-plugins/compare/v0.13.0...v0.13.1) (2026-12-03)
 
 
