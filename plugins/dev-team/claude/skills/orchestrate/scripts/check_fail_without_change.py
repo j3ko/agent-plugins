@@ -7,6 +7,7 @@ run. Remove the temporary worktree after both runs, also on error or timeout.
 A second-run failure can come from an import or collection error instead of an
 assertion. The reviewer must read without_change.tail to confirm that the
 failure checks the new behavior.
+A command that starts processes in a new session must stop them itself.
 
 Exit status: 0 = the verdict is pass, 1 = the verdict is fail,
 2 = the arguments are not valid.
@@ -109,21 +110,34 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 git(repo, 'worktree', 'add', '--detach', str(worktree), head)
                 summary['with_change'] = run(command, worktree, args.timeout)
+                git(worktree, 'reset', '--hard', head)
                 git(worktree, 'clean', '-fdx')
+                added = []
+                restored = []
                 for name in sources:
                     exists = subprocess.run(
                         ['git', '-C', str(repo), 'cat-file', '-e', f'{merge_base}:{name}'],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-                    if exists:
-                        git(worktree, 'restore', '--source', merge_base, '--staged', '--worktree',
-                            '--', ':(literal)' + name)
-                    else:
-                        target = worktree / name
-                        if target.is_dir() and not target.is_symlink():
-                            shutil.rmtree(target)
-                        elif target.exists() or target.is_symlink():
-                            target.unlink()
-                    summary['reverted'].append(name)
+                    (restored if exists else added).append(name)
+                for name in sorted(added, key=lambda name: len(PurePosixPath(name).parts),
+                                   reverse=True):
+                    target = worktree / name
+                    for parent in target.parents:
+                        if parent == worktree:
+                            break
+                        if (parent.is_symlink() or
+                                not Path(os.path.realpath(parent)).is_relative_to(worktree)):
+                            raise UsageError('cannot delete through an unsafe parent: ' + name)
+                    if target.is_symlink():
+                        target.unlink()
+                    elif target.is_dir():
+                        shutil.rmtree(target)
+                    elif target.exists():
+                        target.unlink()
+                for name in restored:
+                    git(worktree, 'restore', '--source', merge_base, '--staged', '--worktree',
+                        '--', ':(literal)' + name)
+                summary['reverted'].extend(sources)
                 summary['without_change'] = run(command, worktree, args.timeout)
             finally:
                 try:

@@ -98,6 +98,33 @@ class CheckFailWithoutChangeTests(unittest.TestCase):
         self.assertIn('added.py', data['reverted'])
         self.assertIn('ModuleNotFoundError', '\n'.join(data['without_change']['tail']))
 
+    def test_restore_symlink_preserves_caller_file(self):
+        self.write('caller/value.txt', 'Keep this file.\n')
+        (self.repo / 'src').symlink_to(self.repo / 'caller', target_is_directory=True)
+        self.commit()
+        self.base = self.git('rev-parse', 'HEAD')
+        (self.repo / 'src').unlink()
+        self.write('src/value.txt', 'Temporary file.\n')
+        self.change()
+        data = self.check(0)
+        self.assertEqual(data['verdict'], 'pass')
+        self.assertEqual((self.repo / 'caller/value.txt').read_text(), 'Keep this file.\n')
+
+    def test_tracked_fixture_is_reset_between_runs(self):
+        self.write('tests/fixture.txt', 'ready\n')
+        self.commit()
+        self.base = self.git('rev-parse', 'HEAD')
+        self.change('self.assertGreater(source.VALUE, 0)')
+        command = [sys.executable, '-c',
+                   "from pathlib import Path; "
+                   "fixture = Path('tests/fixture.txt'); "
+                   "assert fixture.read_text() == 'ready\\n'; "
+                   "fixture.write_text('changed\\n')"]
+        data = self.check(1, command=command)
+        self.assertEqual(data['with_change']['exit'], 0)
+        self.assertEqual(data['without_change']['exit'], 0)
+        self.assertIn('tests pass without the change', data['reasons'])
+
     def test_no_changed_tests(self):
         self.write('source.py', 'VALUE = 2\n')
         self.commit()
