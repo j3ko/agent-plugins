@@ -64,6 +64,9 @@ For each dispatch, CLI or native, fill "Setup" from `.dev-team.toml` in the main
   tell how it distinguishes the new behavior from existing behavior, for example
   existing validation or a default that matches by chance. If you do not, the test
   can pass without the change.
+- Fail-without-change check: <the test command and the `--test-path` values for
+  `scripts/check_fail_without_change.py` of the orchestrate skill, or
+  `none: <reason>`, for example, the PR adds no behavior test>.
 - The full project check passes.
 
 ## Branch and PR
@@ -85,6 +88,7 @@ Keep the spec short. Include only these items:
 - The PR body: tell the implementer to update the body of the named PR. Follow the implementer role prompt, section 6. In "Permissions", allow the project's PR-edit command for this PR only.
 - The findings to fix. Copy each finding from the review with its `file:line` and failure scenario.
 - The items that the implementer must not change.
+- The Fail-without-change check item for the new tests of this round. Repeat the test command and `--test-path` values, or give `none: <reason>`.
 - Read: the file sections of the findings and the test modules of the fixes, as `path:start-end`. Then add "(Read nothing else.)".
 
 Do not include a goal or background information.
