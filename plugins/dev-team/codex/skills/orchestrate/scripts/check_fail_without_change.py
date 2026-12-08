@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Check that changed tests pass with a change and fail without its source files.
+
+Run the supplied command in a temporary detached worktree. Keep the changed
+tests at head, then restore the source files to the merge base for the second
+run. Remove the temporary worktree after both runs, also on error or timeout.
+A second-run failure can come from an import or collection error instead of an
+assertion. The reviewer must read without_change.tail to confirm that the
+failure checks the new behavior.
+
+Exit status: 0 = the verdict is pass, 1 = the verdict is fail,
+2 = the arguments are not valid.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+from pathlib import Path, PurePosixPath
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+
+
+class UsageError(Exception):
+    """The arguments are not valid."""
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        raise UsageError(message)
+
+
+def git(repo: Path, *args: str) -> str:
+    result = subprocess.run(['git', '-C', str(repo), *args],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if result.returncode:
+        raise UsageError(result.stderr.strip() or 'Git command failed')
+    return result.stdout if '-z' in args else result.stdout.strip()
+
+
+def run(command: list[str], root: Path, timeout: float | None) -> dict:
+    with tempfile.TemporaryFile() as output:
+        process = subprocess.Popen(command, cwd=root, stdout=output,
+                                   stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            status = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            status = None
+        output.seek(0)
+        tail = output.read().decode('utf-8', errors='replace').splitlines()[-20:]
+    return {'exit': status, 'tail': tail}
+
+
+def main(argv: list[str] | None = None) -> int:
+    summary = {'verdict': 'fail', 'reasons': [], 'head': None, 'merge_base': None,
+               'command': [], 'test_paths': [], 'test_files': [], 'reverted': [],
+               'with_change': {'exit': None, 'tail': []},
+               'without_change': {'exit': None, 'tail': []}}
+    status = 2
+    try:
+        parser = Parser(description=__doc__)
+        parser.add_argument('--repo', required=True, type=Path)
+        parser.add_argument('--base', required=True)
+        parser.add_argument('--head', required=True)
+        parser.add_argument('--test-path', action='append', required=True)
+        parser.add_argument('--timeout', type=float)
+        parser.add_argument('command', nargs=argparse.REMAINDER)
+        args = parser.parse_args(argv)
+        command = args.command
+        if command[:1] == ['--']:
+            command = command[1:]
+        if not command:
+            raise UsageError('no command')
+        if args.timeout is not None and (not math.isfinite(args.timeout) or args.timeout <= 0):
+            raise UsageError('timeout must be a positive number')
+        paths = []
+        for value in args.test_path:
+            path = PurePosixPath(value)
+            if path.is_absolute() or '..' in path.parts:
+                raise UsageError('test paths must be repository-relative paths')
+            paths.append(str(path))
+        summary.update(command=command, test_paths=paths)
+        repo = args.repo.resolve()
+        git(repo, 'rev-parse', '--show-toplevel')
+        head = git(repo, 'rev-parse', '--verify', '--end-of-options', args.head + '^{commit}')
+        summary['head'] = head
+        base = git(repo, 'rev-parse', '--verify', '--end-of-options', args.base + '^{commit}')
+        merge_base = git(repo, 'merge-base', base, head)
+        summary.update(head=head, merge_base=merge_base)
+        changed = git(repo, 'diff', '--name-only', '--no-renames', '-z', merge_base, head)
+        files = changed.rstrip('\0').split('\0') if changed else []
+        tests = [name for name in files if any(
+            path == '.' or name == path or name.startswith(path + '/') for path in paths)]
+        sources = [name for name in files if name not in tests]
+        summary['test_files'] = tests
+        if not tests:
+            raise UsageError('no changed test files')
+        if not sources:
+            raise UsageError('no changed source files')
+        status = 1
+        with tempfile.TemporaryDirectory(prefix='fail-without-change-') as temporary:
+            worktree = Path(temporary) / 'worktree'
+            try:
+                git(repo, 'worktree', 'add', '--detach', str(worktree), head)
+                summary['with_change'] = run(command, worktree, args.timeout)
+                git(worktree, 'clean', '-fdx')
+                for name in sources:
+                    exists = subprocess.run(
+                        ['git', '-C', str(repo), 'cat-file', '-e', f'{merge_base}:{name}'],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+                    if exists:
+                        git(worktree, 'restore', '--source', merge_base, '--staged', '--worktree',
+                            '--', ':(literal)' + name)
+                    else:
+                        target = worktree / name
+                        if target.is_dir() and not target.is_symlink():
+                            shutil.rmtree(target)
+                        elif target.exists() or target.is_symlink():
+                            target.unlink()
+                    summary['reverted'].append(name)
+                summary['without_change'] = run(command, worktree, args.timeout)
+            finally:
+                try:
+                    if worktree.exists():
+                        git(repo, 'worktree', 'remove', '--force', str(worktree))
+                finally:
+                    git(repo, 'worktree', 'prune')
+        before = summary['with_change']['exit']
+        after = summary['without_change']['exit']
+        if before is None or after is None:
+            summary['reasons'].append('timeout')
+        if before is not None and before != 0:
+            summary['reasons'].append('tests fail with the change')
+        if after == 0:
+            summary['reasons'].append('tests pass without the change')
+        if not summary['reasons']:
+            summary['verdict'] = 'pass'
+            status = 0
+    except (UsageError, OSError) as error:
+        summary['reasons'].append(str(error))
+    print(json.dumps(summary))
+    return status
+
+
+if __name__ == '__main__':
+    sys.exit(main())

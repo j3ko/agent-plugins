@@ -70,6 +70,7 @@ Different worktrees can use the same Git hooks.
 3. Do not add tests that merely repeat implementation wording.
 4. When tests need network or clock dependencies, stub those dependencies.
 5. If a hook already runs a required check, do not repeat that check without a reason.
+6. If the spec gives a fail-without-change check, run `scripts/check_fail_without_change.py` from the orchestrate skill with the specified test command and `--test-path` values. Set `--repo` to the worktree, `--base` to the remote default branch and `--head HEAD` to the commit to publish. The script must exit 0.
 
 ### 5. Commit the change
 
@@ -91,7 +92,7 @@ Different worktrees can use the same Git hooks.
 3. If the project has a PR template, use it. If not, use these sections in the PR description, in this order:
    - What changed: the goal and the scope.
    - Deviations from spec: the same content as that field of your report.
-   - Verification: the checks that you ran and their results.
+   - Verification: the checks that you ran and their results. Include the fail-without-change script's verdict and head SHA when the spec requires it.
    - Review rounds: one line for each fix-up round, with the finding, the fix and the test that fails without the fix.
    - Not verified: the behavior that you did not check.
    - For the owner: the actions that only the owner can perform.

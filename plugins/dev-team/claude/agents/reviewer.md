@@ -30,6 +30,7 @@ Different worktrees can use the same Git hooks.
 2. Record the exit status of each check.
 3. Do not use a pipeline that hides the failure of a check.
 4. If the output of a check is incomplete, do not report that the check passed.
+5. If the spec gives a fail-without-change check, run `scripts/check_fail_without_change.py` from the orchestrate skill against the PR head commit as a required check. Use the specified test command and `--test-path` values. Set `--repo` to the worktree and `--base` to the remote default branch. Read `without_change.tail`. If run 2 fails for a reason other than the new behavior, such as an import or collection error, report a finding about the test. If the spec gives `none`, check that the reason holds.
 
 ### 4. Review the PR
 
@@ -89,6 +90,7 @@ Report the number of dropped findings. Do not list speculative findings. Do not 
 Put the Result field on the first line. For a stop, start its value with `blocked`, for example `Result: blocked: <reason>`. Use these fields:
 
 - Result: Give the PR link and the verdict, or the blocked status.
+- Evidence: Give the reviewed head SHA. List each check as `command` → exit status. Give the script JSON fields `verdict`, `head`, `with_change.exit` and `without_change.exit`, or `none: <reason from the spec>`. A report without this field is not a complete review.
 - Summary: Use a maximum of five bullets. Include the validation and the number of dropped findings.
 - Findings: Give numbered findings. For each finding, give the `file:line`, confidence, failure and suggested fix. If there are no findings, write "none".
 - Deviations from spec: List deviations from the spec. If there are no deviations, write "none".

@@ -62,11 +62,12 @@ Before you launch an implementer, make sure that the authorized workflow can com
 2. Check CI in the main session.
 3. For changes to code, scripts, CI or design documents, get an independent reviewer. Design documents are files that record project decisions, facts or planned work for agents to follow, such as decision records, facts files and briefs. A change to only other docs does not need review, unless the project requires it. A change to one configuration value is a trivial edit (see "When the workflow applies").
 4. Give the reviewer the PR, the branch or head commit, and the spec. The reviewer uses a separate worktree, runs the required checks and reports verified findings.
-5. Send actionable findings back as a small fix-up spec for the same PR branch.
-6. If a fix is a trivial edit (see "When the workflow applies"), do it yourself. Send each other fix to the implementer.
-7. If the fix changes logic, get a new review.
-8. Give the PR to the owner. Include the validation, relevant findings and remaining owner-only actions.
-9. Never merge without explicit authorization.
+5. Verify the reviewer’s Evidence field before you accept the review. The reviewed head SHA must equal the current PR head from the project PR tool. Each required check must have a command and an exit status. The results must agree with CI on that commit. The script verdict must be `pass`, and its `head` must equal the PR head, or the spec must give `none`. If an item is missing or does not agree, the review is not done. Return the report to the reviewer or launch a new reviewer. Do not accept "Findings: none" without this evidence.
+6. Send actionable findings back as a small fix-up spec for the same PR branch.
+7. If a fix is a trivial edit (see "When the workflow applies"), do it yourself. Send each other fix to the implementer.
+8. If the fix changes logic, get a new review.
+9. Give the PR to the owner. Include the validation, relevant findings and remaining owner-only actions.
+10. Never merge without explicit authorization.
 
 If publication is blocked, keep the required PR review pending. You can continue local inspection. Local inspection does not replace a review of the published PR head.
 
