@@ -125,6 +125,24 @@ class CheckFailWithoutChangeTests(unittest.TestCase):
         self.assertEqual(data['without_change']['exit'], 0)
         self.assertIn('tests pass without the change', data['reasons'])
 
+    def test_source_file_replaced_by_test_directory(self):
+        self.write('src', 'original source\n')
+        self.commit()
+        self.base = self.git('rev-parse', 'HEAD')
+        (self.repo / 'src').unlink()
+        self.write('src/test_value.py',
+                   'import unittest\n'
+                   'class ValueTest(unittest.TestCase):\n'
+                   '    def test_value(self):\n        self.assertTrue(True)\n')
+        self.commit()
+        data = self.check(
+            1, extra=['--test-path', 'src/test_value.py'],
+            command=[sys.executable, '-m', 'unittest', 'discover', '-s', 'src'])
+        self.assertEqual(data['verdict'], 'fail')
+        self.assertIn('source path src overlaps test path src/test_value.py', data['reasons'])
+        self.assertEqual(data['with_change'], {'exit': None, 'tail': []})
+        self.assertEqual(data['without_change'], {'exit': None, 'tail': []})
+
     def test_directory_replacement_keeps_deleted_test_absent(self):
         self.write('always_test.py',
                    'import unittest\n'
@@ -151,9 +169,11 @@ class CheckFailWithoutChangeTests(unittest.TestCase):
                     command=[sys.executable, '-m', 'unittest', 'discover',
                              '-p', '*test.py'])
                 self.assertEqual(data['test_files'], ['src/old_test.py'])
-                self.assertEqual(data['with_change']['exit'], 0)
-                self.assertEqual(data['without_change']['exit'], 0)
-                self.assertIn('tests pass without the change', data['reasons'])
+                self.assertEqual(data['verdict'], 'fail')
+                self.assertEqual(data['with_change'], {'exit': None, 'tail': []})
+                self.assertEqual(data['without_change'], {'exit': None, 'tail': []})
+                self.assertIn('source path src overlaps test path src/old_test.py',
+                              data['reasons'])
 
     def test_no_changed_tests(self):
         self.write('source.py', 'VALUE = 2\n')

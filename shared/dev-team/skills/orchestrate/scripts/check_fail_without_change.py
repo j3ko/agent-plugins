@@ -3,6 +3,8 @@
 
 Run the supplied command in a temporary detached worktree. Keep the changed
 tests at head, then restore the source files to the merge base for the second
+run. Reject source and test paths if either is a proper ancestor of the other
+in the merge-base tree or the head tree. Apply this overlap rule before either
 run. Remove the temporary worktree after both runs, also on error or timeout.
 A second-run failure can come from an import or collection error instead of an
 assertion. The reviewer must read without_change.tail to confirm that the
@@ -108,6 +110,18 @@ def main(argv: list[str] | None = None) -> int:
         if not sources:
             raise UsageError('no changed source files')
         status = 1
+        tree_paths = set()
+        for revision in (merge_base, head):
+            entries = git(repo, 'ls-tree', '-r', '--name-only', '-z', revision)
+            for name in entries.rstrip('\0').split('\0') if entries else []:
+                tree_paths.add(name)
+                tree_paths.update(str(parent) for parent in PurePosixPath(name).parents
+                                  if str(parent) != '.')
+        tree_tests = sorted(name for name in tree_paths if is_test(name))
+        for source in sources:
+            for test in tree_tests:
+                if source.startswith(test + '/') or test.startswith(source + '/'):
+                    raise UsageError(f'source path {source} overlaps test path {test}')
         with tempfile.TemporaryDirectory(prefix='fail-without-change-') as temporary:
             worktree = Path(temporary) / 'worktree'
             try:
