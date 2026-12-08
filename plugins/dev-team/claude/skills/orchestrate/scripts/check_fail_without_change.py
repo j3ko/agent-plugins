@@ -96,8 +96,11 @@ def main(argv: list[str] | None = None) -> int:
         summary.update(head=head, merge_base=merge_base)
         changed = git(repo, 'diff', '--name-only', '--no-renames', '-z', merge_base, head)
         files = changed.rstrip('\0').split('\0') if changed else []
-        tests = [name for name in files if any(
-            path == '.' or name == path or name.startswith(path + '/') for path in paths)]
+        def is_test(name: str) -> bool:
+            return any(path == '.' or name == path or name.startswith(path + '/')
+                       for path in paths)
+
+        tests = [name for name in files if is_test(name)]
         sources = [name for name in files if name not in tests]
         summary['test_files'] = tests
         if not tests:
@@ -113,12 +116,14 @@ def main(argv: list[str] | None = None) -> int:
                 git(worktree, 'reset', '--hard', head)
                 git(worktree, 'clean', '-fdx')
                 added = []
-                restored = []
+                restored = set()
                 for name in sources:
-                    exists = subprocess.run(
-                        ['git', '-C', str(repo), 'cat-file', '-e', f'{merge_base}:{name}'],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-                    (restored if exists else added).append(name)
+                    entries = git(repo, 'ls-tree', '-r', '-z', '--name-only', merge_base,
+                                  '--', ':(literal)' + name)
+                    names = entries.rstrip('\0').split('\0') if entries else []
+                    restored.update(entry for entry in names if not is_test(entry))
+                    if name not in names:
+                        added.append(name)
                 for name in sorted(added, key=lambda name: len(PurePosixPath(name).parts),
                                    reverse=True):
                     target = worktree / name
@@ -134,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
                         shutil.rmtree(target)
                     elif target.exists():
                         target.unlink()
-                for name in restored:
+                for name in sorted(restored):
                     git(worktree, 'restore', '--source', merge_base, '--staged', '--worktree',
                         '--', ':(literal)' + name)
                 summary['reverted'].extend(sources)

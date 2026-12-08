@@ -125,6 +125,36 @@ class CheckFailWithoutChangeTests(unittest.TestCase):
         self.assertEqual(data['without_change']['exit'], 0)
         self.assertIn('tests pass without the change', data['reasons'])
 
+    def test_directory_replacement_keeps_deleted_test_absent(self):
+        self.write('always_test.py',
+                   'import unittest\n'
+                   'class AlwaysTest(unittest.TestCase):\n'
+                   '    def test_pass(self):\n        self.assertTrue(True)\n')
+        self.write('src/__init__.py', '')
+        self.write('src/old_test.py', 'raise AssertionError\n')
+        self.commit()
+        self.base = self.git('rev-parse', 'HEAD')
+        (self.repo / 'src/old_test.py').unlink()
+        (self.repo / 'src/__init__.py').unlink()
+        (self.repo / 'src').rmdir()
+        for replacement in ('file', 'symlink'):
+            with self.subTest(replacement=replacement):
+                if replacement == 'file':
+                    self.write('src', 'replacement\n')
+                else:
+                    (self.repo / 'src').unlink()
+                    (self.repo / 'src').symlink_to('tests', target_is_directory=True)
+                self.git('add', 'src')
+                self.git('commit', '-qm', 'test: replace source directory')
+                data = self.check(
+                    1, extra=['--test-path', 'src/old_test.py'],
+                    command=[sys.executable, '-m', 'unittest', 'discover',
+                             '-p', '*test.py'])
+                self.assertEqual(data['test_files'], ['src/old_test.py'])
+                self.assertEqual(data['with_change']['exit'], 0)
+                self.assertEqual(data['without_change']['exit'], 0)
+                self.assertIn('tests pass without the change', data['reasons'])
+
     def test_no_changed_tests(self):
         self.write('source.py', 'VALUE = 2\n')
         self.commit()
