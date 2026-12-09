@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0](https://github.com/j3ko/agent-plugins/compare/v0.13.2...v0.14.0) (2026-12-09)
+
+
+### Features
+
+* **dev-team:** add Antigravity host support ([#100](https://github.com/j3ko/agent-plugins/issues/100)) ([e96a775](https://github.com/j3ko/agent-plugins/commit/e96a7755f8cb2390a8bac52989e97e98868cc1bc))
+
+
+### Bug Fixes
+
+* **release:** bump Antigravity plugin version in release-please ([#102](https://github.com/j3ko/agent-plugins/issues/102)) ([6b3c3c6](https://github.com/j3ko/agent-plugins/commit/6b3c3c6495136be0a1a2a62cb772975c8e705168))
+
 ## [0.13.2](https://github.com/j3ko/agent-plugins/compare/v0.13.1...v0.13.2) (2026-12-07)
 
 
