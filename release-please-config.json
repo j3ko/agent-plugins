@@ -17,6 +17,11 @@
           "type": "json",
           "path": "plugins/dev-team/codex/.codex-plugin/plugin.json",
           "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "plugins/dev-team/antigravity/plugin.json",
+          "jsonpath": "$.version"
         }
       ]
     }

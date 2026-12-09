@@ -131,6 +131,18 @@ class PackageTests(unittest.TestCase):
                 self.assertNotIn('\ntools:', '\n' + frontmatter)
                 self.assertTrue(body.lstrip().endswith('\n\n' + self.rules('antigravity')))
 
+    def test_release_please_tracks_all_versioned_manifests(self):
+        expected = {('toml', 'shared/dev-team/plugin.toml', '$.version')}
+        for manifest_path in (self.root / 'plugins/dev-team').rglob('plugin.json'):
+            manifest = json.loads(manifest_path.read_text())
+            if 'version' in manifest:
+                expected.add(('json', manifest_path.relative_to(self.root).as_posix(), '$.version'))
+        config = json.loads((ROOT / 'release-please-config.json').read_text())
+        extra_files = config['packages']['.']['extra-files']
+        actual = {(entry['type'], entry['path'], entry['jsonpath']) for entry in extra_files}
+        self.assertEqual(len(actual), len(extra_files))
+        self.assertEqual(actual, expected)
+
     def test_packages_remain_self_contained_when_copied_outside_source(self):
         for host in ('claude', 'codex', 'antigravity'):
             package = self.root / f'plugins/dev-team/{host}'
