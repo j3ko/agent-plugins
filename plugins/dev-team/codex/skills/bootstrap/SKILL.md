@@ -39,7 +39,7 @@ Read the project. Find and record:
 - The user-global files `~/.claude/CLAUDE.md`, and `AGENTS.override.md` and
   `AGENTS.md` in the Codex home (`$CODEX_HOME`, or `~/.codex`). Read them for
   conflicts only.
-- Whether Codex is installed, to select the wait rule.
+- Whether Codex or Antigravity is installed, to select the wait rule and decide whether to offer `AGENTS.md`. Antigravity reads `AGENTS.md` natively, the same file as Codex.
 - Any earlier bootstrap block, and the state of its markers.
 - The main checkout's `.dev-team.toml`, its `[setup]` table and the project setup
   evidence. Follow "Project defaults" in
@@ -58,7 +58,7 @@ in that reference.
 Write the plan as a message to the user. Number each item, so that the user can
 approve or change the items one at a time. The plan lists:
 
-1. The detected state: files, links and Codex detection.
+1. The detected state: files, links, and Codex and Antigravity detection.
 2. Each file action (create, edit or link), with the exact text or a diff.
 3. Each conflict or redundancy, with `file:line`, the quoted text and the
    proposed action.
@@ -70,7 +70,7 @@ If no file needs a change, follow the "no changes" rule in
 
 ## 3. Approval
 
-Present the full numbered plan as a message, in both hosts. The user approves,
+Present the full numbered plan as a message, in every host. The user approves,
 changes or rejects it with a reply. In Claude Code, use the question tool only
 for a single question with few options, never for one option per plan item. If
 the user asks for changes, revise the plan and present it again. Continue only

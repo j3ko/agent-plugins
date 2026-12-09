@@ -20,6 +20,7 @@ Read the reference for the host that you use:
 
 - [Claude Code](references/claude.md): role names, worktree isolation and model overrides.
 - [Codex](references/codex.md): bundled role prompts, native dispatch, explicit worktree assignment and inherited permissions.
+- [Antigravity](references/antigravity.md): `/orchestrate` invocation, `agy` plugin layout, native tier limits and CLI dispatch.
 
 ## Runtime selection
 
@@ -36,6 +37,7 @@ If no source specifies a host, use the current host. Model names and effort leve
 |---|---|---|---|
 | Claude | sonnet / medium | sonnet / medium | opus / high |
 | Codex | gpt-6.1-sol / medium | gpt-6-luna / high | gpt-6.1-sol / high |
+| Antigravity | gemini-4-neon / medium | gemini-4-carbon / high | gemini-4-neon / high |
 
 Example: "For this session, research with Codex Luna and implement with Claude Sonnet. For this task, review with Codex Sol at high effort."
 
@@ -70,11 +72,11 @@ Before you launch an implementer, make sure that the authorized workflow can com
 
 If publication is blocked, keep the required PR review pending. You can continue local inspection. Local inspection does not replace a review of the published PR head.
 
-If an agent reports that it is blocked, inspect the exact refusal. Keep the worktree of the agent available. Do not try the blocked action again with a different tool or permission mode. Continue the work that the block does not affect. Send missing design decisions back to the owner. Routine implementation details stay with the implementer. For a Codex role that the launcher started, resume it with the decision ([cross-host handoffs](references/cross-host.md)).
+If an agent reports that it is blocked, inspect the exact refusal. Keep the worktree of the agent available. Do not try the blocked action again with a different tool or permission mode. Continue the work that the block does not affect. Send missing design decisions back to the owner. Routine implementation details stay with the implementer. For a Codex or Antigravity role that the launcher started, resume it with the decision ([cross-host handoffs](references/cross-host.md)).
 
 ## Cost and scope
 
-The main session waits by the "Waiting" section of [role-rules.md](references/role-rules.md) and its host file: [codex-role-rules.md](references/codex-role-rules.md) or [claude-role-rules.md](references/claude-role-rules.md).
+The main session waits by the "Waiting" section of [role-rules.md](references/role-rules.md) and its host file: [codex-role-rules.md](references/codex-role-rules.md), [claude-role-rules.md](references/claude-role-rules.md) or [antigravity-role-rules.md](references/antigravity-role-rules.md).
 
 - Run independent work in parallel only after you assign files and worktrees that do not overlap.
 - During planning or discussion, do not delegate, unless the user requests it. A design document that ends in a PR is not planning. It goes through the workflow (see "When the workflow applies").

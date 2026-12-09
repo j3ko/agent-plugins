@@ -1,6 +1,6 @@
 # Agent Plugins
 
-This repository contains reusable skills and development workflows for Claude Code and Codex.
+This repository contains reusable skills and development workflows for Claude Code, Codex and Antigravity.
 
 ## Installation
 
@@ -29,29 +29,49 @@ installation is needed. For direct use of named roles or a manual installation
 of both skills and agents, follow the optional
 [Codex role installation instructions](shared/dev-team/skills/orchestrate/references/codex.md#role-installation).
 
+### Antigravity CLI
+
+Install the generated Antigravity package from a local clone:
+
+```sh
+agy plugin install ./plugins/dev-team/antigravity
+```
+
+Validate the package with:
+
+```sh
+agy plugin validate --strict ./plugins/dev-team/antigravity
+```
+
+Antigravity reads `AGENTS.md` natively and loads the bundled skills and
+`agents/*.md` role files from the installed plugin package. For native tier
+limits and CLI dispatch details, see the
+[Antigravity adapter reference](shared/dev-team/skills/orchestrate/references/antigravity.md).
+
 ## Project setup
 
-Run `/dev-team:bootstrap` (`$bootstrap` in Codex) in the project. The skill only reads
+Run `/dev-team:bootstrap` (`$bootstrap` in Codex, `/bootstrap` in Antigravity) in the project. The skill only reads
 the project, then shows a plan. It changes files only after you approve the plan. You
 can change the plan first. If you reject the plan, the run ends with no changes. To run
 it again, use the same command. It replaces the earlier installation.
 
 To install the lines yourself, add these two lines to the instructions that the agent
-always loads: `AGENTS.md` for Codex, `CLAUDE.md` for Claude Code, or both through a link.
+always loads: `AGENTS.md` for Codex and Antigravity, `CLAUDE.md` for Claude Code, or both through a link.
 
-> In the main session, load `/dev-team:orchestrate` (`$orchestrate` in Codex)
-> before the first edit of each task that ends in a PR. A dev-team role follows its
-> role prompt instead.
+> In the main session, load `/dev-team:orchestrate` (`$orchestrate` in Codex,
+> `/orchestrate` in Antigravity) before the first edit of each task that ends in a PR. A
+> dev-team role follows its role prompt instead.
 
-> Load `/dev-team:writing-for-agents` (`$writing-for-agents` in Codex) before you write
-> or edit technical prose: documentation, agent instructions, code comments, commit
-> messages, PR descriptions and issues.
+> Load `/dev-team:writing-for-agents` (`$writing-for-agents` in Codex,
+> `/writing-for-agents` in Antigravity) before you write or edit technical prose:
+> documentation, agent instructions, code comments, commit messages, PR descriptions and
+> issues.
 
 To enable the wait rule for long work, add this paragraph to each setup block in
 `AGENTS.md`, `AGENTS.override.md` or `CLAUDE.md`. An import block keeps only
 `@AGENTS.md`:
 
-> While work runs, the wait costs no model turns, except when a tool time limit returns control. Start the work once. Then wait in one blocking call, or wait for a completion notification from the host. This rule applies to local commands, subagents and external jobs, such as jobs on another host, CI runs and remote queues. If the project has a blocking wait command for the job, use it. Otherwise, run one shell command that checks the job, sleeps a few minutes and repeats until the job ends. If a tool time limit returns control while the work still runs, continue the same wait. When the wait ends, collect the final output and exit status. Confirm that the tool call succeeded before you report a task, wait or notification. Codex: use a background session and `write_stdin` with empty input and `yield_time_ms` 300000 until it exits; use `timeout_ms` for a command whose known run time is shorter than the timeout; use `wait_agent` for a subagent (maximum 3600000 ms). If Codex sends a completion notification, wait for it before checking. Claude Code: in the main session, use Bash `run_in_background` and its exit notification; in a role, use foreground Bash waits with the longest permitted `timeout` (default ceiling 600000 ms, raised by `BASH_MAX_TIMEOUT_MS`), and continue the foreground wait on the same task at the limit; use a blocking Agent call or its completion notification for a native subagent.
+> While work runs, the wait costs no model turns, except when a tool time limit returns control. Start the work once. Then wait in one blocking call, or wait for a completion notification from the host. This rule applies to local commands, subagents and external jobs, such as jobs on another host, CI runs and remote queues. If the project has a blocking wait command for the job, use it. Otherwise, run one shell command that checks the job, sleeps a few minutes and repeats until the job ends. If a tool time limit returns control while the work still runs, continue the same wait. When the wait ends, collect the final output and exit status. Confirm that the tool call succeeded before you report a task, wait or notification. Codex: use a background session and `write_stdin` with empty input and `yield_time_ms` 300000 until it exits; use `timeout_ms` for a command whose known run time is shorter than the timeout; use `wait_agent` for a subagent (maximum 3600000 ms). If Codex sends a completion notification, wait for it before checking. Claude Code: in the main session, use Bash `run_in_background` and its exit notification; in a role, use foreground Bash waits with the longest permitted `timeout` (default ceiling 600000 ms, raised by `BASH_MAX_TIMEOUT_MS`), and continue the foreground wait on the same task at the limit; use a blocking Agent call or its completion notification for a native subagent. Antigravity: for `run_command`, set `WaitMsBeforeAsync` up to `10000` ms and wait for the completion notification instead of polling (set `NotificationTimeoutSeconds` for a still-running reminder); for `invoke_subagent`, wait for the completion message from the host; in headless `agy` runs, wait for long work in one blocking shell command before you return.
 
 The orchestrate skill tells when the workflow applies. The writing-for-agents skill gives
 the language rules. Put only the rules of the project in the project instructions, for
@@ -59,13 +79,13 @@ example its own review procedures or its exceptions.
 
 ## Skills
 
-| Skill | Description | Claude Code | Codex |
-|---|---|---|---|
-| [bootstrap](shared/dev-team/skills/bootstrap/SKILL.md) | Install the project setup lines in the agent instruction files of a project, after you approve a plan. Only the user can start it. | `/dev-team:bootstrap` | `$bootstrap` |
-| [handoff](shared/dev-team/skills/handoff/SKILL.md) | Save task context in issues, documentation PRs or an OS temp file, then clean up session resources. | `/dev-team:handoff` | `$handoff` |
-| [orchestrate](shared/dev-team/skills/orchestrate/SKILL.md) | Coordinate implementation, research and independent PR review with dedicated agents. | `/dev-team:orchestrate` | `$orchestrate` |
-| [retro](shared/dev-team/skills/retro/SKILL.md) | Review a coding session and propose improvements to the environment of the agent. Only the user can start it. | `/dev-team:retro` | `$retro` |
-| [writing-for-agents](shared/dev-team/skills/writing-for-agents/SKILL.md) | Style reference for skills, `AGENTS.md` and `CLAUDE.md`. The retro skill loads it. | `/dev-team:writing-for-agents` | `$writing-for-agents` |
+| Skill | Description | Claude Code | Codex | Antigravity |
+|---|---|---|---|---|
+| [bootstrap](shared/dev-team/skills/bootstrap/SKILL.md) | Install the project setup lines in the agent instruction files of a project, after you approve a plan. Only the user can start it. | `/dev-team:bootstrap` | `$bootstrap` | `/bootstrap` |
+| [handoff](shared/dev-team/skills/handoff/SKILL.md) | Save task context in issues, documentation PRs or an OS temp file, then clean up session resources. | `/dev-team:handoff` | `$handoff` | `/handoff` |
+| [orchestrate](shared/dev-team/skills/orchestrate/SKILL.md) | Coordinate implementation, research and independent PR review with dedicated agents. | `/dev-team:orchestrate` | `$orchestrate` | `/orchestrate` |
+| [retro](shared/dev-team/skills/retro/SKILL.md) | Review a coding session and propose improvements to the environment of the agent. Only the user can start it. | `/dev-team:retro` | `$retro` | `/retro` |
+| [writing-for-agents](shared/dev-team/skills/writing-for-agents/SKILL.md) | Style reference for skills, `AGENTS.md` and `CLAUDE.md`. The retro skill loads it. | `/dev-team:writing-for-agents` | `$writing-for-agents` | `/writing-for-agents` |
 
 ## Runtime agent choices
 
@@ -107,6 +127,7 @@ effort = "high"
 
 [permissions]
 codex = "/etc/codex/config.toml"
+antigravity = "/etc/antigravity/settings.json"
 
 [setup]
 worktree = "none"
@@ -115,7 +136,8 @@ worktree = "none"
 The optional `[permissions]` table names the permission file that you authorize for each
 destination host. The orchestrator passes it to launched roles, so that you do not
 have to give it for each task. In the example, `/etc/codex/config.toml` is the Codex
-policy of a dev container. A `claude` entry names a Claude Code settings JSON file.
+policy of a dev container, and `/etc/antigravity/settings.json` is its Antigravity
+settings JSON file. A `claude` entry names a Claude Code settings JSON file.
 
 The optional `[setup]` table states the worktree setup once. Set `worktree` to a
 shell command or exactly `none` if the project needs no setup. The owner writes

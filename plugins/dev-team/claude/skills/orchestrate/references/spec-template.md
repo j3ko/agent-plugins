@@ -10,7 +10,7 @@ For each dispatch, CLI or native, fill "Setup" from `.dev-team.toml` in the main
 ```markdown
 ## Dispatch
 - Role: <implementer | researcher | reviewer>
-- Host: <claude | codex>
+- Host: <claude | codex | antigravity>
 - Model: <resolved host model ID or alias>
 - Effort: <resolved supported level>
 - Working directory: <absolute assigned worktree path | native Claude role: the Agent tool assigns it>

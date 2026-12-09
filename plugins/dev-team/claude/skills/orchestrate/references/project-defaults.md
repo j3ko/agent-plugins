@@ -23,7 +23,7 @@ If the file is absent, use the other sources in the precedence order.
 If the file is absent from the main checkout but the current worktree contains it, tell the owner about the difference.
 Do not use the file in the worktree.
 
-The owner can track the file in Git to share defaults between Codex and Claude Code.
+The owner can track the file in Git to share defaults between Codex, Claude Code and Antigravity.
 The owner can also make Git ignore the file, for example to keep model choices local.
 Both are valid.
 
@@ -42,7 +42,7 @@ Use nonempty strings for their values.
 
 | Field | Meaning |
 |---|---|
-| `host` | `codex` or `claude`. If no source sets it, use the current host. |
+| `host` | `codex`, `claude` or `antigravity`. If no source sets it, use the current host. |
 | `model` | An exact model ID, a host alias or a natural-language model preference such as `sol`. |
 | `effort` | Reasoning effort that the selected host and model support. |
 
@@ -51,12 +51,13 @@ For an omitted role or field, use the next source in the precedence order in the
 ## Permissions
 
 The optional `[permissions]` table names the permission file that the owner authorizes for each destination host.
-It accepts the optional fields `codex` and `claude`.
-Each value is the absolute path of a Codex TOML file with `sandbox_mode` and `approval_policy`, or of a Claude Code settings JSON file.
+It accepts the optional fields `codex`, `claude` and `antigravity`.
+Each value is the absolute path of a Codex TOML file with `sandbox_mode` and `approval_policy`, a Claude Code settings JSON file, or an Antigravity settings JSON file.
 
 ```toml
 [permissions]
 codex = "/etc/codex/config.toml"
+antigravity = "/etc/antigravity/settings.json"
 ```
 
 Pass the path of `.dev-team.toml` in the main checkout to the launcher with `--project-defaults`.

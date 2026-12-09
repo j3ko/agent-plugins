@@ -1,0 +1,10 @@
+role_rules = "antigravity-role-rules.md"
+
+# Model and effort choices are resolved by orchestrate at spawn time.
+# Antigravity agent frontmatter accepts only tier names (inherit, flash_lite, flash, pro).
+# These files do not create read-only sandboxes.
+[roles.implementer]
+
+[roles.researcher]
+
+[roles.reviewer]

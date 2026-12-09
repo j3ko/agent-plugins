@@ -18,7 +18,7 @@ two names lead to it.
 | No agent files, and symlinks do not work | Create `AGENTS.md` with the block. Create `CLAUDE.md` that holds a block whose only content is the line `@AGENTS.md`. State this fallback in the plan. |
 | `CLAUDE.md` links or imports `AGENTS.md`, or the reverse | Edit the real file once. |
 | `AGENTS.md` only | Put the block in it. Offer a `CLAUDE.md` symlink, because Claude Code does not read `AGENTS.md`. |
-| `CLAUDE.md` only | Put the block in it. If Codex is installed, offer two options: create `AGENTS.md` with its own block, or move the content to `AGENTS.md` and link `CLAUDE.md` to it. Recommend the option with the fewest changes. |
+| `CLAUDE.md` only | Put the block in it. If Codex or Antigravity is installed, offer two options: create `AGENTS.md` with its own block, or move the content to `AGENTS.md` and link `CLAUDE.md` to it. Recommend the option with the fewest changes. |
 | Two separate files | Put a block in each. If the plan includes the wait rule, put it in each block. |
 
 Symlinks do not work if `git config core.symlinks` is `false`, or if the
@@ -50,7 +50,9 @@ plan as a numbered question.
   repository root. Read the nested files for conflicts, and report each
   conflict.
 
-## Codex detection
+## Codex and Antigravity detection
+
+Antigravity reads `AGENTS.md` natively, the same file as Codex.
 
 Codex is installed if at least one of these is true:
 
@@ -59,9 +61,15 @@ Codex is installed if at least one of these is true:
   directory.
 - The project has a `.codex/` directory.
 
-If Codex is installed, put the wait rule in the plan. If it is not installed,
-ask the user whether to include the wait rule. If the plan includes the wait
-rule, put it in each installed block for either host. An import block keeps only `@AGENTS.md`.
+Antigravity is installed if at least one of these is true:
+
+- `command -v agy` finds it.
+- `~/.gemini/antigravity-cli` is a directory.
+
+If Codex or Antigravity is installed, put the wait rule in the plan. If neither
+is installed, ask the user whether to include the wait rule. If the plan includes
+the wait rule, put it in each installed block for every host. An import block
+keeps only `@AGENTS.md`.
 
 ## Project defaults
 
