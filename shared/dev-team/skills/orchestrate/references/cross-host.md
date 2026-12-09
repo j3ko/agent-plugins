@@ -33,7 +33,7 @@ The launcher does this step. For a manual launch, do these steps:
 
 1. Copy the role instructions from the installed package of the caller.
    Keep `role-rules.md`. Replace the caller host rules with the destination
-   host rules: `codex-role-rules.md` or `claude-role-rules.md`.
+   host rules: `codex-role-rules.md`, `claude-role-rules.md` or `antigravity-role-rules.md`.
    The package includes `role-rules.json`, which maps adapters to their host rules.
 2. Save that exact body as `role_prompt`.
 
@@ -41,6 +41,7 @@ This procedure also works when the destination has no dev-team plugin installed.
 
 - Claude: `agents/<role>.md`. Use the body after the YAML frontmatter.
 - Codex: `agents/dev-team-<role>.toml`. Use the Python `tomllib` module to parse the `developer_instructions` field.
+- Antigravity: `agents/<role>.md`. Use the body after the YAML frontmatter.
 
 ### 4. Write the handoff
 
@@ -59,7 +60,7 @@ A separate process does not inherit the approvals or sandbox of the caller.
 
 1. Resolve permissions separately from the model choice.
 2. Use the permission file that the owner names for this task. Otherwise, use the entry for the destination host in the `[permissions]` table of `.dev-team.toml` ([project defaults](project-defaults.md#permissions)). Pass `.dev-team.toml` to the launcher with `--project-defaults`. The launcher reads the entry. Do not write a permission file of your own in this case.
-3. If neither names a file, use the default permissions of the destination: the [default Codex permissions](#default-codex-permissions) or the [default Claude permissions](#default-claude-permissions).
+3. If neither names a file, use the default permissions of the destination: the [default Codex permissions](#default-codex-permissions), the [default Claude permissions](#default-claude-permissions) or the [default Antigravity permissions](#default-antigravity-permissions).
 4. Before you start an implementer, make sure that the policy permits the necessary read, check, signing and network operations.
 5. If a project-authorized policy does not permit these operations, keep the work reviewable.
 6. Report the missing authorization.
@@ -77,16 +78,16 @@ python3 "$skill_dir/scripts/launch_role.py" \
 
 Use `--project-defaults` if `.dev-team.toml` exists in the main checkout ([project defaults](project-defaults.md)). Add `--permissions "$permission_config"` for a file that the owner names for this task, or for the defaults below. `--permissions` has priority. All paths must be absolute. Use a new `--output-dir` outside the worktree for each dispatch. The launcher does not replace the files of an earlier dispatch.
 
-To resume a blocked Codex role with a decision, add `--resume <earlier output dir>`. Use an absolute path and a new output directory. Keep the role, host, model, effort and worktree unchanged. The launcher reads `thread_id` from the first `thread.started` event in `events.jsonl` and checks `dispatch.json`. It passes the model, effort and permission arguments again. The handoff contains only the spec text. It does not write `role_prompt.md`. The summary adds `resumed_from` and `thread_id`. `codex exec resume` uses the process working directory; it has no `-C` option. Resume is for Codex only. A Claude role that the launcher starts cannot resume through it.
+To resume a blocked Codex or Antigravity role with a decision, add `--resume <earlier output dir>`. Use an absolute path and a new output directory. Keep the role, host, model, effort and worktree unchanged. For Codex, the launcher reads `thread_id` from the first `thread.started` event in `events.jsonl` and records `resumed_from` and `thread_id` in the summary. For Antigravity, the launcher reads `conversation_id` from the first `init` event in `events.jsonl` and records `resumed_from` and `conversation_id` in the summary. In both cases it checks `dispatch.json`, passes the model, effort and permission arguments again, sends only the spec text in the handoff, and does not write `role_prompt.md`. `codex exec resume` uses the process working directory; it has no `-C` option. `agy --resume` runs in the worktree directory. Resume is for Codex and Antigravity only. A Claude role that the launcher starts cannot resume through it.
 
 For a new launch, the launcher does these steps:
 
 1. It copies the role instructions from its own package.
-2. It builds the handoff from the role instructions and the spec file.
+2. It builds the handoff from the role instructions and the spec file. For Antigravity, it also writes `input.jsonl` with one NDJSON user message line.
 3. It reads the permission file that `--permissions` names, or else the file that the `[permissions]` table names for the destination host.
 4. It prints the resolved settings and the command to stderr.
 5. It runs the destination CLI in the worktree.
-6. It writes `role_prompt.md`, `handoff.md`, the events, `errors.log`, `report.md` and `dispatch.json` to the output directory.
+6. It writes `role_prompt.md`, `handoff.md`, `input.jsonl` (Antigravity only), the events, `errors.log`, `report.md` and `dispatch.json` to the output directory.
 7. It prints a JSON summary with a `status` and a list of `reasons`.
 
 The launcher collects the final message of the role into `report.md`. Thus, set `Report destination` to `final message` in the spec. Do not give the role the path of `report.md`. The launcher refuses a spec that names this path, because a role that writes the file makes Codex fail after complete work.
@@ -99,11 +100,13 @@ The launcher reads a permission file only from `--permissions` or from the `[per
 
 - Codex: a TOML file. The launcher reads only the `sandbox_mode` and `approval_policy` fields and passes them as invocation overrides. The summary lists the other keys as `ignored_keys`. With Codex CLI 0.167.0, a `codex exec` session used the `sandbox_mode` of the file. But it recorded the approval policy `never` when the file gave `on-request`. Thus, do not rely on approval requests in a launched Codex role.
 - Claude: a settings JSON file. The launcher passes its path with `--settings`.
+- Antigravity: a settings JSON file. The launcher passes its path with `--settings`.
 
 If neither the owner nor the `[permissions]` table names a file, use these defaults:
 
 - Codex: write the [default Codex permissions](#default-codex-permissions) to `$dispatch/codex-permissions.toml`. Pass that path with `--permissions`.
 - Claude: write the [default Claude permissions](#default-claude-permissions) to `$dispatch/claude-settings.json`. Pass that path with `--permissions`.
+- Antigravity: write the [default Antigravity permissions](#default-antigravity-permissions) to `$dispatch/antigravity-settings.json`. Pass that path with `--permissions`.
 
 #### Default Codex permissions
 
@@ -137,6 +140,16 @@ The limits for the default Codex permissions also apply here. In the spec, name 
 
 The owner can give the host a permission rule for this one command. Do not add or change that rule yourself.
 
+#### Default Antigravity permissions
+
+```json
+{"enableTerminalSandbox": false, "toolPermission": "always-proceed"}
+```
+
+These settings turn off the inner terminal sandbox and interactive tool prompts of Antigravity. The container or the machine is then the only isolation boundary. Use them because a headless `agy` session cannot ask for approvals, and many containers cannot create inner sandbox namespaces.
+
+The limits for the default Codex permissions also apply here. In the spec, name hard boundaries for merge, default-branch pushes, forbidden directories or packages, credentials, deployments, settings and network operations. A researcher or a reviewer has full access too. Its role instructions do not make the session read-only.
+
 ### Exit status
 
 | Exit status | Meaning |
@@ -151,6 +164,7 @@ The launcher gives exit status 1 for these conditions:
 - The report is missing or empty.
 - The Claude output is malformed or is not a success.
 - The Claude output lists permission denials.
+- The Antigravity output has no result object, has a `status` other than `SUCCESS`, or reports tool permission denials in `step_update` events.
 
 For a failed Codex run with a failure event, `dispatch.json` also gives `cause`
 and `error`. The `error` field contains the event message. For `usage_limit`,
@@ -169,7 +183,7 @@ Use `cause` to select the next action:
   `references/codex-role-rules.md`.
 - `other`: Read `error` and the end of `events.jsonl`.
 
-Exit status 0 does not show that the work is complete. With no failure reasons, the launcher sets `status` to `blocked` if the first nonempty report line gives `Result: blocked`. It ignores case, leading list and heading marks, and bold or italic marks. Failure reasons take priority and give `failed`. This rule applies to both hosts. The launcher does not detect Codex permission denials that lack a blocked Result field. Read the report and do the checks in "Verify the result".
+Exit status 0 does not show that the work is complete. With no failure reasons, the launcher sets `status` to `blocked` if the first nonempty report line gives `Result: blocked`. It ignores case, leading list and heading marks, and bold or italic marks. Failure reasons take priority and give `failed`. This rule applies to all hosts. The launcher does not detect Codex permission denials that lack a blocked Result field. Read the report and do the checks in "Verify the result".
 
 ## Manual launch
 
@@ -220,6 +234,25 @@ If the destination already has the plugin, you can use `--agent dev-team:<role>`
 
 An externally assigned worktree gives isolation for these CLI launches. Do not assume that the native worktree metadata of the Agent tool applies to print mode. If you use the prompt-file fallback, keep the role restrictions of the caller.
 
+### To Antigravity
+
+Launch `agy` in the assigned worktree with `--input-format stream-json --output-format stream-json`. Put the role body and the spec in `handoff`, then encode it as one NDJSON user message line in `input.jsonl`:
+
+1. If the project authorizes an Antigravity settings file, set `agy_settings` to its absolute path. Otherwise, select an absolute path for `agy_settings` and write the [default Antigravity permissions](#default-antigravity-permissions) to that file.
+2. Encode `handoff` into `input.jsonl` as `{"event": "user", "message": {"content": "<handoff>"}}`.
+3. Run `agy` in `$worktree`:
+
+```bash
+(
+  cd "$worktree" || exit
+  agy --settings "$agy_settings" --model "$model" --effort "$effort" \
+    --input-format stream-json --output-format stream-json \
+    < "$input" > "$events" 2> "$errors"
+)
+```
+
+To resume an earlier Antigravity session, add `--resume "$conversation_id"` using the `conversation_id` from the first `init` event in the earlier `events.jsonl`. Send only the spec text in `input.jsonl`.
+
 ## Collect and verify
 
 ### Monitor the process
@@ -228,7 +261,7 @@ An externally assigned worktree gives isolation for these CLI launches. Do not a
 2. Keep the task handle, the paths and the exit status.
 3. Use the "Waiting" sections of `role-rules.md` and the host rules of the orchestrator.
 4. Capture the output of each role separately.
-5. After a `blocked` report, resume a Codex role with the decision from the main session. Use `--resume` with its earlier output directory. Resume only that session.
+5. After a `blocked` report, resume a Codex or Antigravity role with the decision from the main session. Use `--resume` with its earlier output directory. Resume only that session.
 6. If the model or effort changes, use a new session. For a fix-up after a long run, launch a new session. Each call of a resumed session carries the whole history. Its cost is not measured (compare #33).
 
 A bare detached process is not sufficient, because the orchestrator must be able to monitor and cancel the process.
@@ -240,6 +273,12 @@ The launcher does this step. For a manual launch, Codex writes its final message
 1. Make sure that `type == "result"`, `subtype == "success"` and `is_error == false`.
 2. Write the string value of `result` to `report`.
 3. Keep the original JSON for model usage and permission denials.
+
+For Antigravity NDJSON output (`events.jsonl`), do these steps:
+
+1. Read `init.model` from the `init` event for the reported model.
+2. Check `step_update` events for `ERROR` steps with permission denial messages. Also collect `text_delta` strings per `step_index` for `step_update` events where `step_type == "agent_response"`.
+3. Read the last `result` event (or a bare top-level object with `status` and `response`), and make sure that `status == "SUCCESS"` and `response` is a string. Write the concatenated text of the last nonempty `agent_response` step to `report`. If no `agent_response` step has nonempty text, write `response` to `report`.
 
 If the output is missing or malformed, the dispatch failed.
 
@@ -282,6 +321,12 @@ The evaluation on 2026-11-20 used Codex CLI 0.171.0 and the launcher in a contai
 - With the default Codex permissions, a Codex `gpt-6.1-sol` implementer created a branch, ran the project checks, made a GPG-signed commit, pushed it and opened a Gitea PR with `tea`. The PR checks passed.
 - With Claude Code 2.1.329 in print mode, the default Claude permissions passed with `--settings` let `tee` and `rm` run with no permission denials. Without the file, Claude Code denied both commands. With the file and `--disallowedTools Edit Write NotebookEdit`, the `Write` tool was not available.
 - An owner-run Claude implementer with a session-only allowlist completed a PR. It got denials for a `tee` write and an `rm` cleanup.
+
+The evaluation of Antigravity CLI (`agy` v1.5.27) gave these results:
+
+- `-p` requires an argument and does not read raw stdin. `--input-format stream-json --output-format stream-json` reads one NDJSON user message (`{"event": "user", "message": {"content": "..."}}`) from stdin, runs in `cwd`, supports `--settings`, `--model`, `--effort` and `--resume <conversation_id>`, and emits NDJSON `init`, `step_update` and `result` events.
+- `result.response` concatenates `text_delta` from all `agent_response` `step_update` events in the turn, including intermediate narration before the final report.
+- On an invalid model or effort, `agy` emits a bare top-level JSON object with `status`, `response` and `error` before streaming.
 
 The evaluations did not test full installed-plugin routing or a reviewer comparison on a real PR. Check these capabilities again in the target environment.
 

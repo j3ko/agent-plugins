@@ -69,7 +69,11 @@ if name == "codex" and mode.startswith("failure-"):
         print("[]")
         print(json.dumps({{"type":"error","message":"later error"}}))
     raise SystemExit(1)
-report = "codex final report\\n" if name == "codex" else "claude final report"
+report = (
+    "codex final report\\n" if name == "codex"
+    else "antigravity final report" if name == "agy"
+    else "claude final report"
+)
 if mode.startswith("blocked"):
     report = "\\nResult: blocked: decision needed\\n"
 if mode == "blocked-markup":
@@ -83,6 +87,47 @@ if name == "codex":
         Path(args[args.index("-o") + 1]).write_text(report)
     if mode == "blocked-failed":
         raise SystemExit(1)
+elif name == "agy":
+    if mode == "malformed":
+        print("not json")
+    elif mode == "bare-error":
+        print(json.dumps({{"status": "ERROR", "response": "", "error": "invalid model"}}))
+        raise SystemExit(1)
+    else:
+        print(json.dumps({{"event": "init", "conversation_id": "test-conv", "init": {{"model": "agy-test-model"}}}}))
+        if mode == "denied":
+            print(json.dumps({{"event": "step_update", "step_update": {{
+                "step_index": 3,
+                "state": "ERROR",
+                "step_type": "tool",
+                "tool_name": "write_file",
+                "tool_info": {{"error": {{"type": "TOOL_ERROR", "message": "permission check failed for write_file"}}}},
+            }}}}))
+        if mode == "narration-blocked":
+            narration = "Checking the worktree first.\\n"
+            blocked = "Result: blocked: need owner approval\\n"
+            print(json.dumps({{"event": "step_update", "step_update": {{
+                "step_index": 56, "step_type": "agent_response", "text_delta": narration,
+            }}}}))
+            print(json.dumps({{"event": "step_update", "step_update": {{
+                "step_index": 69, "step_type": "agent_response", "text_delta": "Result: blocked: ",
+            }}}}))
+            print(json.dumps({{"event": "step_update", "step_update": {{
+                "step_index": 69, "step_type": "agent_response", "text_delta": "need owner approval\\n",
+            }}}}))
+            print(json.dumps({{"event": "result", "result": {{
+                "status": "SUCCESS", "response": narration + blocked,
+            }}}}))
+        elif mode == "empty":
+            print(json.dumps({{"event": "result", "result": {{"status": "SUCCESS", "response": ""}}}}))
+        elif mode in ("error", "blocked-failed"):
+            print(json.dumps({{"event": "result", "result": {{
+                "status": "ERROR", "response": report, "error": "execution failed"
+            }}}}))
+            if mode == "blocked-failed":
+                raise SystemExit(1)
+        else:
+            print(json.dumps({{"event": "result", "result": {{"status": "SUCCESS", "response": report}}}}))
 elif mode == "malformed":
     print("not json")
 else:
@@ -106,7 +151,7 @@ class LaunchRoleTests(unittest.TestCase):
         subprocess.run([sys.executable, str(self.root / 'scripts/build.py')], check=True, capture_output=True)
         self.bin = base / 'bin'
         self.bin.mkdir()
-        for name in ('codex', 'claude'):
+        for name in ('codex', 'claude', 'agy'):
             (self.bin / name).write_text(FAKE_CLI.format(python=sys.executable))
             (self.bin / name).chmod(0o755)
         self.record = base / 'record.json'
@@ -152,7 +197,7 @@ class LaunchRoleTests(unittest.TestCase):
         return self.host_role(role, 'codex')
 
     def test_blocked_report_status_for_both_hosts(self):
-        for host in ('codex', 'claude'):
+        for host in ('codex', 'claude', 'antigravity'):
             for mode, status, exit_code in (
                     ('blocked', 'blocked', 0), ('blocked-markup', 'blocked', 0),
                     ('later-blocked', 'collected', 0), ('blocked-failed', 'failed', 1)):
@@ -244,8 +289,8 @@ class LaunchRoleTests(unittest.TestCase):
                 self.assertFalse((output / 'handoff.md').exists())
 
     def test_launcher_matches_generated_rules_for_each_source_and_destination(self):
-        for package in ('claude', 'codex'):
-            for host in ('claude', 'codex'):
+        for package in ('claude', 'codex', 'antigravity'):
+            for host in ('claude', 'codex', 'antigravity'):
                 for role in ('implementer', 'researcher', 'reviewer'):
                     with self.subTest(package=package, host=host, role=role):
                         output = self.base / f'{package}-{host}-{role}'
@@ -256,15 +301,15 @@ class LaunchRoleTests(unittest.TestCase):
                             native = self.root / f'plugins/dev-team/codex/agents/dev-team-{role}.toml'
                             self.assertEqual(body, tomllib.loads(native.read_text())['developer_instructions'])
                         else:
-                            native = self.root / f'plugins/dev-team/claude/agents/{role}.md'
+                            native = self.root / f'plugins/dev-team/{host}/agents/{role}.md'
                             self.assertEqual(body, native.read_text().split('---', 2)[2].lstrip())
 
     def test_missing_or_empty_rules_are_usage_errors(self):
         references = self.launcher('claude').parents[1] / 'references'
-        for filename in ('role-rules.md', 'codex-role-rules.md', 'claude-role-rules.md'):
+        for filename in ('role-rules.md', 'codex-role-rules.md', 'claude-role-rules.md', 'antigravity-role-rules.md'):
             rules = references / filename
             original = rules.read_text()
-            for host in ('codex', 'claude'):
+            for host in ('codex', 'claude', 'antigravity'):
                 for content in (None, ' \n'):
                     with self.subTest(filename=filename, host=host, content=content):
                         if content is None:
@@ -506,7 +551,7 @@ class LaunchRoleTests(unittest.TestCase):
         for output, named in ((self.output, self.output), (link, link), (link, self.output)):
             with self.subTest(output=output, named=named):
                 self.spec.write_text(f'## Dispatch\n- Report destination: {named / "report.md"}\n')
-                for host in ('codex', 'claude'):
+                for host in ('codex', 'claude', 'antigravity'):
                     result = self.launch('claude', host, '--output-dir', output, expect=2)
                     self.assertIn('report file of the launcher', result.stderr)
         self.assertFalse(self.record.exists())
@@ -585,6 +630,134 @@ class LaunchRoleTests(unittest.TestCase):
              '--output-dir', str(self.output)], capture_output=True, text=True, env=environment)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((self.output / 'role_prompt.md').read_text(), self.codex_role('researcher'))
+
+    def earlier_antigravity_dispatch(self):
+        earlier = self.base / 'earlier-agy'
+        earlier.mkdir()
+        dispatch = dict(role='implementer', host='antigravity', model='test-model', effort='high',
+                        worktree=str(self.worktree))
+        (earlier / 'dispatch.json').write_text(json.dumps(dispatch))
+        (earlier / 'events.jsonl').write_text(json.dumps(
+            dict(event='init', conversation_id='earlier-conv', init=dict(model='agy-test-model'))) + '\n')
+        return earlier
+
+    def test_antigravity_launch_passes_settings_encodes_input_and_collects_report(self):
+        settings = self.base / 'antigravity-settings.json'
+        settings.write_text('{"enableTerminalSandbox": false, "toolPermission": "always-proceed"}')
+        result = self.launch('claude', 'antigravity', '--permissions', settings)
+        record = self.recorded()
+        self.assertEqual(record['name'], 'agy')
+        self.assertEqual(record['args'], [
+            '--settings', str(settings), '--model', 'test-model', '--effort', 'high',
+            '--input-format', 'stream-json', '--output-format', 'stream-json'])
+        self.assertEqual(record['cwd'], str(self.worktree))
+        handoff = (self.output / 'handoff.md').read_text()
+        self.assertIn(self.host_role('implementer', 'antigravity').rstrip(), handoff)
+        self.assertTrue(handoff.endswith(self.spec.read_text()))
+        encoded = (self.output / 'input.jsonl').read_text()
+        self.assertEqual(record['stdin'], encoded)
+        self.assertEqual(json.loads(encoded), {'event': 'user', 'message': {'content': handoff}})
+        self.assertEqual((self.output / 'report.md').read_text(), 'antigravity final report')
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary['status'], 'collected')
+        self.assertEqual(summary['reported_models'], ['agy-test-model'])
+        self.assertEqual(summary['files']['input'], str(self.output / 'input.jsonl'))
+        self.assertEqual(json.loads((self.output / 'dispatch.json').read_text()), summary)
+
+    def test_antigravity_project_defaults_and_invalid_settings(self):
+        settings = self.base / 'antigravity.json'
+        settings.write_text('{"toolPermission": "always-proceed"}')
+        defaults = self.base / '.dev-team.toml'
+        defaults.write_text(f'[permissions]\nantigravity = "{settings}"\n')
+        result = self.launch('antigravity', 'antigravity', '--project-defaults', defaults)
+        self.assertEqual(self.recorded()['args'][:2], ['--settings', str(settings)])
+        self.assertEqual(json.loads(result.stdout)['permissions']['source'], str(settings))
+        self.record.unlink()
+        for bad in ('[]', '{invalid'):
+            with self.subTest(bad=bad):
+                bad_file = self.base / 'bad.json'
+                bad_file.write_text(bad)
+                self.launch('antigravity', 'antigravity', '--permissions', bad_file,
+                            '--output-dir', self.base / 'bad-out', expect=2)
+                self.assertFalse(self.record.exists())
+
+    def test_antigravity_dry_run_writes_no_files(self):
+        result = self.launch('antigravity', 'antigravity', '--dry-run')
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary['status'], 'dry-run')
+        self.assertEqual(summary['command'][0], 'agy')
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.record.exists())
+
+    def test_antigravity_resume_uses_conversation_id_and_spec_only(self):
+        earlier = self.earlier_antigravity_dispatch()
+        settings = self.base / 'antigravity-settings.json'
+        settings.write_text('{"enableTerminalSandbox": false, "toolPermission": "always-proceed"}')
+        result = self.launch('antigravity', 'antigravity', '--resume', earlier, '--permissions', settings)
+        record = self.recorded()
+        self.assertEqual(record['args'], [
+            '--settings', str(settings), '--model', 'test-model', '--effort', 'high',
+            '--resume', 'earlier-conv', '--input-format', 'stream-json', '--output-format', 'stream-json'])
+        self.assertEqual(record['cwd'], str(self.worktree))
+        self.assertEqual((self.output / 'handoff.md').read_text(), self.spec.read_text())
+        self.assertEqual(json.loads((self.output / 'input.jsonl').read_text()),
+                         {'event': 'user', 'message': {'content': self.spec.read_text()}})
+        self.assertFalse((self.output / 'role_prompt.md').exists())
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary['resumed_from'], str(earlier))
+        self.assertEqual(summary['conversation_id'], 'earlier-conv')
+        self.assertNotIn('thread_id', summary)
+        self.assertEqual(json.loads((self.output / 'dispatch.json').read_text()), summary)
+
+    def test_antigravity_resume_refuses_invalid_inputs_before_launch(self):
+        cases = ('missing-conversation', 'empty-conversation', 'wrong-event',
+                 'model', 'effort', 'role', 'host', 'worktree', 'same-output')
+        for case in cases:
+            with self.subTest(case=case):
+                earlier = self.base / f'earlier-agy-{case}'
+                earlier.mkdir()
+                dispatch = dict(role='implementer', host='antigravity', model='test-model', effort='high',
+                                worktree=str(self.worktree))
+                if case in dispatch:
+                    dispatch[case] = 'changed'
+                (earlier / 'dispatch.json').write_text(json.dumps(dispatch))
+                event = dict(event='init', conversation_id='earlier-conv', init=dict(model='agy-test-model'))
+                if case == 'missing-conversation':
+                    del event['conversation_id']
+                elif case == 'empty-conversation':
+                    event['conversation_id'] = '  '
+                elif case == 'wrong-event':
+                    event['event'] = 'result'
+                (earlier / 'events.jsonl').write_text(json.dumps(event) + '\n')
+                output = earlier if case == 'same-output' else self.output
+                self.launch('antigravity', 'antigravity', '--resume', earlier,
+                            '--output-dir', output, expect=2)
+                self.assertFalse(self.record.exists())
+                self.assertFalse((output / 'input.jsonl').exists())
+
+    def test_antigravity_incomplete_results_fail_with_a_reason(self):
+        cases = (
+            ('error', 'not a success'),
+            ('bare-error', 'not a success'),
+            ('denied', 'permission denial'),
+            ('malformed', 'no result object'),
+            ('empty', 'missing or empty'),
+            ('exit3', 'exit status is 3'),
+        )
+        for number, (mode, reason) in enumerate(cases):
+            with self.subTest(mode=mode):
+                result = self.launch('antigravity', 'antigravity',
+                                     '--output-dir', self.base / f'agy-case-{number}',
+                                     mode=mode, expect=1)
+                summary = json.loads(result.stdout)
+                self.assertEqual(summary['status'], 'failed')
+                self.assertTrue(any(reason in item for item in summary['reasons']), summary['reasons'])
+
+    def test_antigravity_uses_last_agent_response_step_when_result_includes_narration(self):
+        result = self.launch('antigravity', 'antigravity', mode='narration-blocked')
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary['status'], 'blocked')
+        self.assertEqual((self.output / 'report.md').read_text(), 'Result: blocked: need owner approval\n')
 
 
 if __name__ == '__main__':

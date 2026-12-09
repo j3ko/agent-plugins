@@ -43,7 +43,7 @@ class BootstrapTests(unittest.TestCase):
         rules = ROOT / 'shared/dev-team/skills/orchestrate/references/role-rules.md'
         goal = rules.read_text().split('## Waiting\n', 1)[1].strip()
         self.assertIn(goal, current)
-        hosts = {'codex': 'Codex', 'claude': 'Claude Code'}
+        hosts = {'codex': 'Codex', 'claude': 'Claude Code', 'antigravity': 'Antigravity'}
         for adapter in (ROOT / 'adapters').glob('*.toml'):
             host = hosts.get(adapter.stem, adapter.stem)
             self.assertIn(host + ':', current, adapter.stem)
@@ -68,7 +68,15 @@ class BootstrapTests(unittest.TestCase):
         )
         self.assertIn(old, known)
         self.assertNotIn(old, reference.split('## Known versions', 1)[0])
-        self.assertIn('Version 2. The Load lines were the current Load lines.', known)
+        self.assertIn('Version 2. The Load lines were the same as in Version 3.', known)
+        v3_load = (
+            'In the main session, load `/dev-team:orchestrate` (`$orchestrate` in Codex) '
+            'before the first edit of each task that ends in a PR. A dev-team role follows '
+            'its role prompt instead.'
+        )
+        self.assertIn('Version 3.', known)
+        self.assertIn(v3_load, known)
+        self.assertNotIn(v3_load, reference.split('## Known versions', 1)[0])
         scenarios = (ROOT / SKILL / 'references/scenarios.md').read_text()
         row = next(line for line in scenarios.splitlines() if 'text equal to a known version' in line)
         self.assertIn('Replace the contents with the current text.', row)
@@ -98,7 +106,7 @@ class BootstrapTests(unittest.TestCase):
             sources = [p for p in (root / SKILL).rglob('*') if p.is_file()]
             self.assertTrue(any(p.name == 'SKILL.md' for p in sources))
             self.assertTrue(any(p.parent.name == 'references' for p in sources))
-            for host in ('claude', 'codex'):
+            for host in ('claude', 'codex', 'antigravity'):
                 for source in sources:
                     built = root / 'plugins/dev-team' / host / 'skills/bootstrap' / source.relative_to(root / SKILL)
                     self.assertEqual(built.read_bytes(), source.read_bytes(), str(built))
@@ -116,7 +124,7 @@ class BootstrapTests(unittest.TestCase):
         text = (ROOT / SKILL / 'references/scenarios.md').read_text()
         names = set(re.findall(r'`\.\./([a-z-]+)/SKILL\.md`', text))
         self.assertEqual(names, {'orchestrate', 'writing-for-agents'})
-        for host in ('claude', 'codex'):
+        for host in ('claude', 'codex', 'antigravity'):
             for name in names:
                 path = ROOT / 'plugins/dev-team' / host / 'skills/bootstrap' / '..' / name / 'SKILL.md'
                 self.assertTrue(path.resolve().is_file(), str(path))

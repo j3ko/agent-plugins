@@ -3,7 +3,7 @@
   "owner": {
     "name": "j3ko"
   },
-  "description": "Shared development workflows with Claude Code and Codex adapters.",
+  "description": "Shared development workflows with Claude Code, Codex and Antigravity adapters.",
   "plugins": [
     {
       "name": "dev-team",

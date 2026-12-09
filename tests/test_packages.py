@@ -43,7 +43,7 @@ class PackageTests(unittest.TestCase):
             host = adapter.stem
             for role in roles:
                 with self.subTest(host=host, role=role):
-                    if host == 'claude':
+                    if host in ('claude', 'antigravity'):
                         body = (self.root / f'plugins/dev-team/{host}/agents/{role}.md').read_text()
                     else:
                         body = tomllib.loads((self.root / f'plugins/dev-team/{host}/agents/dev-team-{role}.toml').read_text())['developer_instructions']
@@ -115,16 +115,35 @@ class PackageTests(unittest.TestCase):
         codex = json.loads((self.root / 'plugins/dev-team/codex/.codex-plugin/plugin.json').read_text())
         self.assertEqual(codex['version'], tomllib.loads((self.root / 'shared/dev-team/plugin.toml').read_text())['version'])
 
+    def test_antigravity_package_manifest_and_agents(self):
+        meta = tomllib.loads((self.root / 'shared/dev-team/plugin.toml').read_text())
+        package = self.root / 'plugins/dev-team/antigravity'
+        manifest = json.loads((package / 'plugin.json').read_text())
+        self.assertEqual(manifest['$schema'], 'https://antigravity.google/schemas/v1/plugin.json')
+        self.assertEqual(manifest['name'], meta['name'])
+        self.assertEqual(manifest['version'], meta['version'])
+        self.assertEqual(manifest['description'], meta['description'])
+        for role in meta['roles']:
+            with self.subTest(role=role):
+                text = (package / f'agents/{role}.md').read_text()
+                frontmatter, body = text.split('---', 2)[1:]
+                self.assertNotIn('\nmodel:', '\n' + frontmatter)
+                self.assertNotIn('\ntools:', '\n' + frontmatter)
+                self.assertTrue(body.lstrip().endswith('\n\n' + self.rules('antigravity')))
+
     def test_packages_remain_self_contained_when_copied_outside_source(self):
-        for host in ('claude', 'codex'):
+        for host in ('claude', 'codex', 'antigravity'):
             package = self.root / f'plugins/dev-team/{host}'
             copied = Path(self.temporary.name) / host
             shutil.copytree(package, copied)
             self.assertFalse(any(p.is_symlink() for p in copied.rglob('*')))
+            if host == 'antigravity':
+                self.assertTrue((copied / 'plugin.json').is_file())
             skill = copied / 'skills/orchestrate/SKILL.md'
             self.assertEqual(skill.read_bytes(), (self.root / 'shared/dev-team/skills/orchestrate/SKILL.md').read_bytes())
-            for reference in ('claude.md', 'codex.md', 'cross-host.md', 'project-defaults.md', 'spec-template.md',
-                              'role-rules.md', 'codex-role-rules.md', 'claude-role-rules.md'):
+            for reference in ('claude.md', 'codex.md', 'antigravity.md', 'cross-host.md',
+                              'project-defaults.md', 'spec-template.md', 'role-rules.md',
+                              'codex-role-rules.md', 'claude-role-rules.md', 'antigravity-role-rules.md'):
                 self.assertTrue((skill.parent / 'references' / reference).is_file())
                 self.assertEqual((skill.parent / 'references' / reference).read_bytes(),
                                  (self.root / 'shared/dev-team/skills/orchestrate/references' / reference).read_bytes())

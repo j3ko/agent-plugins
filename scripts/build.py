@@ -31,6 +31,9 @@ def outputs(root: Path) -> dict[str, str]:
     result[f"{base}/codex/.codex-plugin/plugin.json"] = json_file(
         {**identity, "skills": "./skills/"}
     )
+    result[f"{base}/antigravity/plugin.json"] = json_file(
+        {"$schema": "https://antigravity.google/schemas/v1/plugin.json", **identity}
+    )
     references = source / "skills/orchestrate/references"
     common_rules = (references / "role-rules.md").read_text()
     if "## Waiting" not in common_rules.splitlines():
@@ -57,10 +60,10 @@ def outputs(root: Path) -> dict[str, str]:
             prompt = (source / f"roles/{name}.md").read_text()
             prompt = prompt.rstrip() + "\n\n" + common_rules.rstrip() + "\n\n" + (references / rule_files[host]).read_text()
             settings = adapter["roles"][name]
-            if host == "claude":
+            if host in ("claude", "antigravity"):
                 header = {"name": name, "description": role["description"], **settings}
                 fields = "\n".join(f"{key}: {json.dumps(value, ensure_ascii=False)}" for key, value in header.items())
-                result[f"{base}/claude/agents/{name}.md"] = f"---\n{fields}\n---\n\n{prompt}"
+                result[f"{base}/{host}/agents/{name}.md"] = f"---\n{fields}\n---\n\n{prompt}"
             else:
                 fields = {
                     "name": f"dev-team-{name}",
@@ -82,7 +85,7 @@ def outputs(root: Path) -> dict[str, str]:
                 result[f"{base}/{host}/skills/{path.relative_to(source / 'skills')}"] = path.read_text()
     result[".claude-plugin/marketplace.json"] = json_file({
         "name": "j3ko-agents", "owner": {"name": "j3ko"},
-        "description": "Shared development workflows with Claude Code and Codex adapters.",
+        "description": "Shared development workflows with Claude Code, Codex and Antigravity adapters.",
         "plugins": [{"name": "dev-team", "source": "./plugins/dev-team/claude", "description": meta["description"]}],
     })
     result[".agents/plugins/marketplace.json"] = json_file({

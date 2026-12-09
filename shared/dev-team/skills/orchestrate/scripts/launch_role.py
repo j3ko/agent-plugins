@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Launch one dev-team role in a separate Codex or Claude Code CLI session.
+"""Launch one dev-team role in a separate Codex, Claude Code or Antigravity CLI session.
 
 The launcher builds the handoff from the packaged role instructions and a spec
 file, starts the destination CLI in the assigned worktree and collects the
@@ -10,7 +10,7 @@ configured policy of the destination stays in effect. The launcher does not inst
 persistent configuration.
 
 A report whose first nonempty line gives Result: blocked has status blocked.
-Failure reasons take priority. Codex sessions can resume from an earlier dispatch.
+Failure reasons take priority. Codex and Antigravity sessions can resume from an earlier dispatch.
 
 Exit status: 0 = the report is collected or blocked, 1 = the dispatch failed,
 2 = the arguments are not valid.
@@ -104,8 +104,10 @@ def project_permissions(host: str, defaults: Path) -> Path | None:
         table = tomllib.loads(defaults.read_text()).get("permissions", {})
     except tomllib.TOMLDecodeError as error:
         raise UsageError(f"{defaults}: not valid TOML: {error}") from error
-    if not isinstance(table, dict) or set(table) - {"codex", "claude"}:
-        raise UsageError(f"{defaults}: [permissions] must be a table with only the keys codex and claude")
+    if not isinstance(table, dict) or set(table) - {"codex", "claude", "antigravity"}:
+        raise UsageError(
+            f"{defaults}: [permissions] must be a table with only the keys codex, claude and antigravity"
+        )
     value = table.get(host)
     if value is None:
         return None
@@ -120,13 +122,14 @@ def permission_arguments(host: str, path: Path | None) -> tuple[list[str], dict[
         return [], {"source": None, "note": "the configured policy of the destination stays in effect"}
     if not path.is_file():
         raise UsageError(f"--permissions is not a file: {path}")
-    if host == "claude":
+    if host in ("claude", "antigravity"):
         try:
             settings = json.loads(path.read_text())
         except json.JSONDecodeError as error:
             raise UsageError(f"{path}: not valid JSON: {error}") from error
         if not isinstance(settings, dict):
-            raise UsageError(f"{path}: Claude settings must be a JSON object")
+            label = "Claude" if host == "claude" else "Antigravity"
+            raise UsageError(f"{path}: {label} settings must be a JSON object")
         return ["--settings", str(path)], {"source": str(path), "settings": settings}
     try:
         settings = tomllib.loads(path.read_text())
@@ -241,10 +244,80 @@ def collect_claude(events: Path, report: Path) -> tuple[list[str], list[str]]:
     return reasons, sorted(usage) if isinstance(usage, dict) else []
 
 
+def collect_antigravity(events: Path, report: Path) -> tuple[list[str], list[str]]:
+    """Write the Antigravity result to the report. Return failure reasons and reported models."""
+    models: set[str] = set()
+    denials = 0
+    agent_responses: dict[int | str, list[str]] = {}
+    last_result: dict[str, object] | None = None
+    try:
+        with events.open(errors="replace") as source:
+            for line in source:
+                if not line.strip():
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(event, dict):
+                    continue
+                kind = event.get("event")
+                if kind == "init":
+                    init_data = event.get("init")
+                    if isinstance(init_data, dict):
+                        model = init_data.get("model")
+                        if isinstance(model, str) and model.strip():
+                            models.add(model)
+                elif kind == "step_update":
+                    step = event.get("step_update")
+                    if isinstance(step, dict):
+                        if step.get("step_type") == "agent_response":
+                            step_index = step.get("step_index")
+                            text_delta = step.get("text_delta")
+                            if (isinstance(step_index, (int, str)) and not isinstance(step_index, bool)
+                                    and isinstance(text_delta, str)):
+                                agent_responses.setdefault(step_index, []).append(text_delta)
+                        if step.get("state") == "ERROR":
+                            tool_info = step.get("tool_info")
+                            error = tool_info.get("error") if isinstance(tool_info, dict) else None
+                            message = error.get("message") if isinstance(error, dict) else None
+                            if isinstance(message, str):
+                                lowered = message.lower()
+                                if "permission check failed" in lowered or "permission denied" in lowered:
+                                    denials += 1
+                elif kind == "result" and isinstance(event.get("result"), dict):
+                    last_result = event["result"]
+                elif "status" in event and "response" in event:
+                    last_result = event
+    except OSError as error:
+        return [f"Antigravity output is missing or unreadable: {error}"], []
+    reasons: list[str] = []
+    if denials:
+        reasons.append(f"Antigravity reports {denials} permission denial(s); see {events}")
+    if last_result is None:
+        reasons.append("Antigravity output has no result object")
+        return reasons, sorted(models)
+    status = last_result.get("status")
+    if status != "SUCCESS":
+        reasons.append(
+            f"Antigravity result is not a success: status={status!r} error={last_result.get('error')!r}"
+        )
+    response = last_result.get("response")
+    if isinstance(response, str):
+        final_response = next(
+            (text for parts in reversed(agent_responses.values()) if (text := "".join(parts)).strip()),
+            None,
+        )
+        report.write_text(final_response if final_response is not None else response)
+    else:
+        reasons.append("Antigravity result has no string response")
+    return reasons, sorted(models)
+
+
 def resume_thread(directory: Path, output: Path, expected: dict[str, str]) -> str:
-    """Validate the earlier dispatch and return its Codex thread ID."""
-    if expected["host"] != "codex":
-        raise UsageError("--resume requires --host codex")
+    """Validate the earlier dispatch and return its Codex thread ID or Antigravity conversation ID."""
+    if expected["host"] not in ("codex", "antigravity"):
+        raise UsageError("--resume requires --host codex or --host antigravity")
     if directory == output:
         raise UsageError("--resume and --output-dir must differ")
     try:
@@ -261,10 +334,15 @@ def resume_thread(directory: Path, output: Path, expected: dict[str, str]) -> st
             event = json.loads(source.readline())
     except json.JSONDecodeError as error:
         raise UsageError(f"{directory}/events.jsonl has no valid first event") from error
-    if (not isinstance(event, dict) or event.get("type") != "thread.started"
-            or not isinstance(event.get("thread_id"), str) or not event["thread_id"].strip()):
-        raise UsageError(f"{directory}/events.jsonl must start with thread.started and a nonempty thread_id")
-    return event["thread_id"]
+    if expected["host"] == "codex":
+        if (not isinstance(event, dict) or event.get("type") != "thread.started"
+                or not isinstance(event.get("thread_id"), str) or not event["thread_id"].strip()):
+            raise UsageError(f"{directory}/events.jsonl must start with thread.started and a nonempty thread_id")
+        return event["thread_id"]
+    if (not isinstance(event, dict) or event.get("event") != "init"
+            or not isinstance(event.get("conversation_id"), str) or not event["conversation_id"].strip()):
+        raise UsageError(f"{directory}/events.jsonl must start with init and a nonempty conversation_id")
+    return event["conversation_id"]
 
 
 def report_blocked(report: Path) -> bool:
@@ -277,17 +355,17 @@ def report_blocked(report: Path) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--role", required=True, choices=ROLES)
-    parser.add_argument("--host", required=True, choices=("claude", "codex"), help="Destination host")
+    parser.add_argument("--host", required=True, choices=("claude", "codex", "antigravity"), help="Destination host")
     parser.add_argument("--model", required=True, help="Resolved model ID or alias of the destination host")
     parser.add_argument("--effort", required=True, help="Resolved effort level of the destination host")
     parser.add_argument("--worktree", required=True, help="Absolute path of the assigned worktree")
     parser.add_argument("--spec", required=True, help="Absolute path of the handoff spec file")
     parser.add_argument("--output-dir", required=True, help="Absolute dispatch directory outside the worktree")
     parser.add_argument("--permissions", help="Absolute path of the permission file that the project authorizes "
-                        "(Codex: TOML with sandbox_mode and approval_policy; Claude: settings JSON)")
+                        "(Codex: TOML with sandbox_mode and approval_policy; Claude or Antigravity: settings JSON)")
     parser.add_argument("--project-defaults", help="Absolute path of the project's .dev-team.toml. Its [permissions] "
                         "table names the permission file of each host. --permissions has priority")
-    parser.add_argument("--resume", help="Absolute earlier Codex dispatch directory to resume")
+    parser.add_argument("--resume", help="Absolute earlier Codex or Antigravity dispatch directory to resume")
     parser.add_argument("--dry-run", action="store_true", help="Print the settings and the command; write no files and do not launch")
     args = parser.parse_args()
 
@@ -314,11 +392,13 @@ def main() -> int:
             "report": output / "report.md",
             "dispatch": output / "dispatch.json",
         }
+        if args.host == "antigravity":
+            files["input"] = output / "input.jsonl"
         existing = [str(path) for path in files.values() if path.exists() or path.is_symlink()]
         if existing:
             raise UsageError("--output-dir has files of an earlier dispatch: " + ", ".join(existing))
         resumed_from = absolute(args.resume, "resume") if args.resume is not None else None
-        thread_id = resume_thread(resumed_from, output, {
+        resume_id = resume_thread(resumed_from, output, {
             "role": args.role, "host": args.host, "model": model, "effort": effort,
             "worktree": str(worktree),
         }) if resumed_from else None
@@ -332,14 +412,18 @@ def main() -> int:
             raise UsageError(f"--spec names the report file of the launcher: {files['report']}. "
                              "Set 'Report destination' to 'final message'")
         permission_args, permission_summary = permission_arguments(args.host, permissions)
-        # codex exec cannot select a custom role by name, so its handoff holds the role body.
+        # codex exec and agy stream-json cannot select a custom role by name, so their handoff holds the role body.
         handoff = (f"# Role instructions\n\n{role.rstrip()}\n\n# Handoff\n\n{spec_text}"
-                   if args.host == "codex" and resumed_from is None else spec_text)
+                   if args.host in ("codex", "antigravity") and resumed_from is None else spec_text)
         if not args.dry_run:
             output.mkdir(parents=True, exist_ok=True)
             if resumed_from is None:
                 files["role_prompt"].write_text(role)
             files["handoff"].write_text(handoff)
+            if args.host == "antigravity":
+                files["input"].write_text(
+                    json.dumps({"event": "user", "message": {"content": handoff}}, ensure_ascii=False) + "\n"
+                )
     except (UsageError, OSError, UnicodeDecodeError) as error:
         # No launch occurred. An unreadable input file or output directory is a usage error too.
         print(f"launch_role: {error}", file=sys.stderr)
@@ -349,7 +433,11 @@ def main() -> int:
         command = ["codex", *permission_args, "exec",
                    *(["resume"] if resumed_from else ["-C", str(worktree)]), "--model", model,
                    "-c", f"model_reasoning_effort={json.dumps(effort)}",
-                   "--json", "-o", str(files["report"]), *([thread_id] if resumed_from else []), "-"]
+                   "--json", "-o", str(files["report"]), *([resume_id] if resumed_from else []), "-"]
+    elif args.host == "antigravity":
+        command = ["agy", *permission_args, "--model", model, "--effort", effort,
+                   *(["--resume", resume_id] if resumed_from else []),
+                   "--input-format", "stream-json", "--output-format", "stream-json"]
     else:
         command = ["claude", "-p", "--append-system-prompt-file", str(files["role_prompt"]),
                    "--model", model, "--effort", effort, *permission_args]
@@ -364,14 +452,16 @@ def main() -> int:
         "files": {name: str(path) for name, path in files.items()},
     }
     if resumed_from:
-        summary.update({"resumed_from": str(resumed_from), "thread_id": thread_id})
+        id_key = "conversation_id" if args.host == "antigravity" else "thread_id"
+        summary.update({"resumed_from": str(resumed_from), id_key: resume_id})
     # Show the resolved settings before the launch, so that the caller can inspect them.
     print(json.dumps(summary, indent=2), file=sys.stderr, flush=True)
     if args.dry_run:
         print(json.dumps(summary, indent=2))
         return 0
 
-    exit_status, start_error = run(command, worktree, files["handoff"], files["events"], files["errors"])
+    stdin_file = files["input"] if args.host == "antigravity" else files["handoff"]
+    exit_status, start_error = run(command, worktree, stdin_file, files["events"], files["errors"])
     reasons = [start_error] if start_error else []
     models: list[str] = []
     if start_error is None:
@@ -385,6 +475,9 @@ def main() -> int:
         if args.host == "claude":
             claude_reasons, models = collect_claude(files["events"], files["report"])
             reasons += claude_reasons
+        elif args.host == "antigravity":
+            antigravity_reasons, models = collect_antigravity(files["events"], files["report"])
+            reasons += antigravity_reasons
         if not files["report"].is_file() or not files["report"].read_text().strip():
             reasons.append("the report is missing or empty")
     summary.update({

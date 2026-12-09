@@ -1,0 +1,6 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "dev-team",
+  "version": "0.13.2",
+  "description": "Scoped implementation, verified research and independent review, coordinated by the main session."
+}
