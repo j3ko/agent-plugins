@@ -248,6 +248,7 @@ def collect_antigravity(events: Path, report: Path) -> tuple[list[str], list[str
     """Write the Antigravity result to the report. Return failure reasons and reported models."""
     models: set[str] = set()
     denials = 0
+    agent_responses: dict[int | str, list[str]] = {}
     last_result: dict[str, object] | None = None
     try:
         with events.open(errors="replace") as source:
@@ -269,18 +270,21 @@ def collect_antigravity(events: Path, report: Path) -> tuple[list[str], list[str
                             models.add(model)
                 elif kind == "step_update":
                     step = event.get("step_update")
-                    if isinstance(step, dict) and isinstance(step.get("step"), dict):
-                        step = step["step"]
-                    elif not isinstance(step, dict):
-                        step = event.get("step")
-                    if isinstance(step, dict) and step.get("state") == "ERROR":
-                        tool_info = step.get("tool_info")
-                        error = tool_info.get("error") if isinstance(tool_info, dict) else None
-                        message = error.get("message") if isinstance(error, dict) else None
-                        if isinstance(message, str):
-                            lowered = message.lower()
-                            if "permission check failed" in lowered or "permission denied" in lowered:
-                                denials += 1
+                    if isinstance(step, dict):
+                        if step.get("step_type") == "agent_response":
+                            step_index = step.get("step_index")
+                            text_delta = step.get("text_delta")
+                            if (isinstance(step_index, (int, str)) and not isinstance(step_index, bool)
+                                    and isinstance(text_delta, str)):
+                                agent_responses.setdefault(step_index, []).append(text_delta)
+                        if step.get("state") == "ERROR":
+                            tool_info = step.get("tool_info")
+                            error = tool_info.get("error") if isinstance(tool_info, dict) else None
+                            message = error.get("message") if isinstance(error, dict) else None
+                            if isinstance(message, str):
+                                lowered = message.lower()
+                                if "permission check failed" in lowered or "permission denied" in lowered:
+                                    denials += 1
                 elif kind == "result" and isinstance(event.get("result"), dict):
                     last_result = event["result"]
                 elif "status" in event and "response" in event:
@@ -300,7 +304,11 @@ def collect_antigravity(events: Path, report: Path) -> tuple[list[str], list[str
         )
     response = last_result.get("response")
     if isinstance(response, str):
-        report.write_text(response)
+        final_response = next(
+            (text for parts in reversed(agent_responses.values()) if (text := "".join(parts)).strip()),
+            None,
+        )
+        report.write_text(final_response if final_response is not None else response)
     else:
         reasons.append("Antigravity result has no string response")
     return reasons, sorted(models)

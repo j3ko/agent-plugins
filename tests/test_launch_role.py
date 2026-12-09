@@ -96,11 +96,29 @@ elif name == "agy":
     else:
         print(json.dumps({{"event": "init", "conversation_id": "test-conv", "init": {{"model": "agy-test-model"}}}}))
         if mode == "denied":
-            print(json.dumps({{"event": "step_update", "step_update": {{"step": {{
+            print(json.dumps({{"event": "step_update", "step_update": {{
+                "step_index": 3,
                 "state": "ERROR",
-                "tool_info": {{"error": {{"message": "Permission check failed for run_command"}}}}
-            }}}}}}))
-        if mode == "empty":
+                "step_type": "tool",
+                "tool_name": "write_file",
+                "tool_info": {{"error": {{"type": "TOOL_ERROR", "message": "permission check failed for write_file"}}}},
+            }}}}))
+        if mode == "narration-blocked":
+            narration = "Checking the worktree first.\\n"
+            blocked = "Result: blocked: need owner approval\\n"
+            print(json.dumps({{"event": "step_update", "step_update": {{
+                "step_index": 56, "step_type": "agent_response", "text_delta": narration,
+            }}}}))
+            print(json.dumps({{"event": "step_update", "step_update": {{
+                "step_index": 69, "step_type": "agent_response", "text_delta": "Result: blocked: ",
+            }}}}))
+            print(json.dumps({{"event": "step_update", "step_update": {{
+                "step_index": 69, "step_type": "agent_response", "text_delta": "need owner approval\\n",
+            }}}}))
+            print(json.dumps({{"event": "result", "result": {{
+                "status": "SUCCESS", "response": narration + blocked,
+            }}}}))
+        elif mode == "empty":
             print(json.dumps({{"event": "result", "result": {{"status": "SUCCESS", "response": ""}}}}))
         elif mode in ("error", "blocked-failed"):
             print(json.dumps({{"event": "result", "result": {{
@@ -734,6 +752,12 @@ class LaunchRoleTests(unittest.TestCase):
                 summary = json.loads(result.stdout)
                 self.assertEqual(summary['status'], 'failed')
                 self.assertTrue(any(reason in item for item in summary['reasons']), summary['reasons'])
+
+    def test_antigravity_uses_last_agent_response_step_when_result_includes_narration(self):
+        result = self.launch('antigravity', 'antigravity', mode='narration-blocked')
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary['status'], 'blocked')
+        self.assertEqual((self.output / 'report.md').read_text(), 'Result: blocked: need owner approval\n')
 
 
 if __name__ == '__main__':

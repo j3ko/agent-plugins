@@ -124,7 +124,7 @@ class BootstrapTests(unittest.TestCase):
         text = (ROOT / SKILL / 'references/scenarios.md').read_text()
         names = set(re.findall(r'`\.\./([a-z-]+)/SKILL\.md`', text))
         self.assertEqual(names, {'orchestrate', 'writing-for-agents'})
-        for host in ('claude', 'codex'):
+        for host in ('claude', 'codex', 'antigravity'):
             for name in names:
                 path = ROOT / 'plugins/dev-team' / host / 'skills/bootstrap' / '..' / name / 'SKILL.md'
                 self.assertTrue(path.resolve().is_file(), str(path))

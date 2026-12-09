@@ -277,8 +277,8 @@ The launcher does this step. For a manual launch, Codex writes its final message
 For Antigravity NDJSON output (`events.jsonl`), do these steps:
 
 1. Read `init.model` from the `init` event for the reported model.
-2. Check `step_update` events for `ERROR` steps with permission denial messages.
-3. Read the last `result` event (or a bare top-level object with `status` and `response`), make sure that `status == "SUCCESS"`, and write the string value of `response` to `report`.
+2. Check `step_update` events for `ERROR` steps with permission denial messages. Also collect `text_delta` strings per `step_index` for `step_update` events where `step_type == "agent_response"`.
+3. Read the last `result` event (or a bare top-level object with `status` and `response`), and make sure that `status == "SUCCESS"` and `response` is a string. Write the concatenated text of the last nonempty `agent_response` step to `report`. If no `agent_response` step has nonempty text, write `response` to `report`.
 
 If the output is missing or malformed, the dispatch failed.
 
@@ -325,6 +325,7 @@ The evaluation on 2026-11-20 used Codex CLI 0.171.0 and the launcher in a contai
 The evaluation of Antigravity CLI (`agy` v1.5.27) gave these results:
 
 - `-p` requires an argument and does not read raw stdin. `--input-format stream-json --output-format stream-json` reads one NDJSON user message (`{"event": "user", "message": {"content": "..."}}`) from stdin, runs in `cwd`, supports `--settings`, `--model`, `--effort` and `--resume <conversation_id>`, and emits NDJSON `init`, `step_update` and `result` events.
+- `result.response` concatenates `text_delta` from all `agent_response` `step_update` events in the turn, including intermediate narration before the final report.
 - On an invalid model or effort, `agy` emits a bare top-level JSON object with `status`, `response` and `error` before streaming.
 
 The evaluations did not test full installed-plugin routing or a reviewer comparison on a real PR. Check these capabilities again in the target environment.
