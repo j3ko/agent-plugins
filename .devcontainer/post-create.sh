@@ -11,7 +11,6 @@ sudo chown vscode:vscode "$HOME/.gemini/bin" "$HOME/.gemini/antigravity" "$HOME/
 # forward drops, gpg starts a local agent that has no keys. That agent takes the socket,
 # and signing fails with "No secret key" until the next reconnect. no-autostart stops
 # the local agent: gpg then fails with "No agent running", and a reconnect fixes it.
-# See the devops wiki page "GPG signing in a Dev Container fails after a reconnect".
 install -d -m 0700 "$HOME/.gnupg"
 grep -qxF no-autostart "$HOME/.gnupg/gpg.conf" 2>/dev/null \
   || echo no-autostart >> "$HOME/.gnupg/gpg.conf"
@@ -62,7 +61,8 @@ sudo install -m 0644 .devcontainer/antigravity.json /etc/antigravity/settings.js
 
 # Shared dev-team workflow. Each client registers its own plugin; failure in one must
 # not skip the other. Network failure must not prevent container creation; rerun the
-# affected client's commands below later (README.md, "Install").
+# affected client's commands below later. Use these user-scope commands, not the
+# project-scope command in README.md.
 # Claude: register the marketplace and install the plugin at user scope, so one copy
 # serves every repo and updates once. Project registration rewrites a tracked
 # declaration and drops autoUpdate.
@@ -77,7 +77,7 @@ print("registered" if registered else "missing")') \
       claude plugin marketplace add j3ko/agent-plugins --scope user
     fi; } \
     && claude plugin install dev-team@j3ko-agents --scope user; }; then
-  echo "post-create: Claude dev-team plugin not installed; see README.md" >&2
+  echo "post-create: Claude dev-team plugin not installed; rerun its commands in .devcontainer/post-create.sh" >&2
 fi
 
 # User-scope registration writes the marketplace into the user settings without
@@ -96,12 +96,12 @@ if isinstance(entry, dict) and "autoUpdate" not in entry:
     path.write_text(json.dumps(settings, indent=2) + "\n")
 EOF
 then
-  echo "post-create: could not turn on Claude auto-update for j3ko-agents; see README.md" >&2
+  echo "post-create: could not turn on Claude auto-update for j3ko-agents; rerun its step in .devcontainer/post-create.sh" >&2
 fi
 
 if ! { codex plugin marketplace add j3ko/agent-plugins \
     && codex plugin add dev-team@j3ko-agents; }; then
-  echo "post-create: Codex dev-team plugin not installed; see README.md" >&2
+  echo "post-create: Codex dev-team plugin not installed; rerun its commands in .devcontainer/post-create.sh" >&2
 fi
 
 echo "post-create: In Codex CLI, review and trust the dev-team SessionStart hook in /hooks, then fully restart Codex."

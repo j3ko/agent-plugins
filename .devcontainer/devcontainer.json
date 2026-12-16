@@ -55,7 +55,7 @@
 
 	// uv's cache (~/.cache/uv) is on the container's filesystem and the checkout, worktrees
 	// included, is a bind mount, so uv can't hard-link between them: it warns on every sync
-	// and falls back to copying. Copy from the start, as CI does.
+	// and falls back to copying. Copy from the start.
 	"containerEnv": {
 		"UV_LINK_MODE": "copy"
 	},
@@ -74,7 +74,7 @@
 				"ms-python.python",
 				"ms-python.vscode-pylance",
 				"ms-python.debugpy",
-				// Ruff in the editor, matching the linter and formatter the prek hook runs.
+				// Ruff in the editor, for the Python scripts and tests.
 				"charliermarsh.ruff",
 				// Keep the working version: newer builds fail to start in this container.
 				"openai.chatgpt",
