@@ -1,0 +1,6 @@
+# Container-only non-interactive defaults for dev-team Codex roles (`codex exec`).
+# The dev-team launcher passes these settings as `-c` overrides when the local
+# .dev-team.toml sets [permissions].codex to /etc/codex/codex-noninteractive.toml.
+# Docker provides isolation; this container cannot create bubblewrap namespaces.
+sandbox_mode = "danger-full-access"
+approval_policy = "never"

@@ -1,0 +1,13 @@
+{
+	"id": "tea",
+	"version": "1.0.0",
+	"name": "Gitea CLI (tea)",
+	"description": "Installs the tea CLI from the official Gitea release downloads.",
+	"options": {
+		"version": {
+			"type": "string",
+			"default": "0.16.0",
+			"description": "tea release version to install (without the leading v)."
+		}
+	}
+}

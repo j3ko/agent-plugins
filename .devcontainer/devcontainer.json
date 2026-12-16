@@ -1,0 +1,88 @@
+// For format details, see https://aka.ms/devcontainer.json. For config options, see the
+// README at: https://github.com/devcontainers/templates/tree/main/src/python
+{
+	"name": "agent-plugins",
+	"image": "mcr.microsoft.com/devcontainers/python:3-3.14-trixie",
+	"features": {
+		// Needs node: it installs after the node feature and uses npm.
+		"ghcr.io/anthropics/devcontainer-features/claude-code:1": {},
+		"ghcr.io/devcontainers-extra/features/uv:1": {},
+		"ghcr.io/devcontainers/features/node:2": {},
+		// Local feature: the Gitea CLI, for the repos on git.j3ko.com.
+		"./tea": {},
+		// The GitHub CLI: this repo lives on GitHub (j3ko/agent-plugins).
+		"ghcr.io/devcontainers/features/github-cli:1": {}
+	},
+
+	// Create the bind-mount sources below on the host (Linux/macOS) before the container
+	// is created, so a fresh machine doesn't fail to start. A no-op once they exist;
+	// logging in to each tool is still a separate step.
+	"initializeCommand": ["mkdir", "-p",
+		"${localEnv:HOME}/.claude",
+		"${localEnv:HOME}/.codex",
+		"${localEnv:HOME}/.gemini",
+		"${localEnv:HOME}/.gemini/bin",
+		"${localEnv:HOME}/.gemini/antigravity",
+		"${localEnv:HOME}/.gemini/logs",
+		"${localEnv:HOME}/.config/antigravity",
+		"${localEnv:HOME}/.config/tea",
+		"${localEnv:HOME}/.config/gh"
+	],
+
+	// Bind-mount the host's ~/.claude and ~/.codex so both coding agents' config, auth and
+	// history survive container rebuilds, and the host's ~/.config/tea so `tea` is already authenticated against the Gitea
+	// server in the container too, using whatever the host's own `tea login add` already set up -
+	// no token ever needs to touch the repo or a chat session. The host's ~/.config/gh does the
+	// same for `gh` and GitHub, from the host's own `gh auth login`. For Antigravity, bind-mount
+	// the host's ~/.gemini so ~/.gemini/config, ~/.gemini/antigravity-cli and the VS Code
+	// extension token (~/.gemini/jetski-standalone-oauth-token) survive rebuilds. Container-local
+	// anonymous volumes shadow ~/.gemini/bin, ~/.gemini/antigravity and ~/.gemini/logs, so host
+	// binaries, daemon state and install logs do not collide with the container. The volumes
+	// come after the ~/.gemini bind mount, which contains their mountpoints. The host's
+	// ~/.config/antigravity keeps the Antigravity settings. A missing directory would stop
+	// the container from starting; initializeCommand creates them.
+	"mounts": [
+		"source=${localEnv:HOME}/.claude,target=/home/vscode/.claude,type=bind,consistency=cached",
+		"source=${localEnv:HOME}/.codex,target=/home/vscode/.codex,type=bind,consistency=cached",
+		"source=${localEnv:HOME}/.gemini,target=/home/vscode/.gemini,type=bind,consistency=cached",
+		"target=/home/vscode/.gemini/bin,type=volume",
+		"target=/home/vscode/.gemini/antigravity,type=volume",
+		"target=/home/vscode/.gemini/logs,type=volume",
+		"source=${localEnv:HOME}/.config/antigravity,target=/home/vscode/.config/antigravity,type=bind,consistency=cached",
+		"source=${localEnv:HOME}/.config/tea,target=/home/vscode/.config/tea,type=bind,consistency=cached",
+		"source=${localEnv:HOME}/.config/gh,target=/home/vscode/.config/gh,type=bind,consistency=cached"
+	],
+
+	// uv's cache (~/.cache/uv) is on the container's filesystem and the checkout, worktrees
+	// included, is a bind mount, so uv can't hard-link between them: it warns on every sync
+	// and falls back to copying. Copy from the start, as CI does.
+	"containerEnv": {
+		"UV_LINK_MODE": "copy"
+	},
+
+	// Patch the trust stores the base image may lag on, install the Codex CLI, the
+	// Antigravity CLI and the dev-team plugin. See the script.
+	"postCreateCommand": "bash .devcontainer/post-create.sh",
+
+	// Pinned explicitly after ms-python.debugpy failed to auto-install once in a
+	// fresh container - ms-python.python normally pulls it in as an extension-pack
+	// dependency, but that's not guaranteed. This makes provisioning deterministic
+	// across rebuilds instead of relying on that implicit install.
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"ms-python.python",
+				"ms-python.vscode-pylance",
+				"ms-python.debugpy",
+				// Ruff in the editor, matching the linter and formatter the prek hook runs.
+				"charliermarsh.ruff",
+				// Keep the working version: newer builds fail to start in this container.
+				"openai.chatgpt",
+				"Google.google-antigravity"
+			]
+		}
+	}
+
+	// Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
+	// "remoteUser": "root"
+}

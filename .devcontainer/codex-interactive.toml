@@ -1,0 +1,4 @@
+# Container-only interactive defaults for Codex CLI and the VS Code extension.
+# Docker provides isolation; this container cannot create bubblewrap namespaces.
+sandbox_mode = "danger-full-access"
+approval_policy = "on-request"
