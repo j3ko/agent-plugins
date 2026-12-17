@@ -262,7 +262,7 @@ To resume an earlier Antigravity session, add `--resume "$conversation_id"` usin
 3. Use the "Waiting" sections of `role-rules.md` and the host rules of the orchestrator.
 4. Capture the output of each role separately.
 5. After a `blocked` report, resume a Codex or Antigravity role with the decision from the main session. Use `--resume` with its earlier output directory. Resume only that session.
-6. If the model or effort changes, use a new session. For a fix-up after a long run, launch a new session. Each call of a resumed session carries the whole history. Its cost is not measured (compare #33).
+6. If the model changes, use a new session. For a fix-up after a long run, launch a new session. Each call of a resumed session carries the whole history. Its cost is not measured (compare #33).
 
 A bare detached process is not sufficient, because the orchestrator must be able to monitor and cancel the process.
 

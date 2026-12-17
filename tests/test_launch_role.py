@@ -338,10 +338,11 @@ class LaunchRoleTests(unittest.TestCase):
                 self.assertFalse(self.output.exists())
 
     def test_resume_refuses_an_earlier_dispatch_without_valid_values_to_inherit(self):
-        for field, value in (('role', 'unknown'), ('host', 'claude'), ('model', 'two words'),
-                             ('effort', None), ('worktree', 'relative')):
-            with self.subTest(field=field):
-                earlier = self.base / f'earlier-bad-{field}'
+        for index, (field, value) in enumerate((('role', 'unknown'), ('host', 'unknown'), ('host', 'claude'),
+                                                ('model', 'two words'), ('effort', None),
+                                                ('worktree', 'relative'))):
+            with self.subTest(field=field, value=value):
+                earlier = self.base / f'earlier-bad-{index}'
                 earlier.mkdir()
                 dispatch = dict(role='implementer', host='codex', model='test-model', effort='high',
                                 worktree=str(self.worktree))
@@ -352,7 +353,18 @@ class LaunchRoleTests(unittest.TestCase):
                 result = self.launch('claude', 'codex', '--resume', earlier, expect=2,
                                      omit=('--role', '--host', '--model', '--effort', '--worktree'))
                 self.assertIn(field, result.stderr)
+                if field == 'effort':
+                    self.assertIn('Give --effort', result.stderr)
+                else:
+                    self.assertNotIn('Give --', result.stderr)
                 self.assertFalse(self.record.exists())
+                if field == 'effort':
+                    self.output = self.base / 'out-effort'
+                    result = self.launch('claude', 'codex', '--resume', earlier, '--effort', 'medium',
+                                         omit=('--role', '--host', '--model', '--worktree'))
+                    self.assertEqual(json.loads(result.stdout)['effort'], 'medium')
+                    self.assertIn('model_reasoning_effort="medium"', self.recorded()['args'])
+                    self.record.unlink()
 
     def test_resume_path_error_names_the_earlier_output_directory(self):
         for value in ('019abc-thread-id', str(self.base / 'absent')):

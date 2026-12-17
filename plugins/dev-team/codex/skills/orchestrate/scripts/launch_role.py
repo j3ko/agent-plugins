@@ -347,8 +347,8 @@ def resume_dispatch(directory: Path, output: Path, given: dict[str, str | None])
                     raise UsageError(field)
                 value = str(absolute(recorded, field)) if field == "worktree" else runtime_value(recorded, field)
             except UsageError:
-                raise UsageError(f"{directory}/dispatch.json has no valid {field}: {recorded!r}. "
-                                 f"Give --{field}") from None
+                hint = ". Give --effort" if field == "effort" else ""
+                raise UsageError(f"{directory}/dispatch.json has no valid {field}: {recorded!r}{hint}") from None
         elif field != "effort" and recorded != value:
             raise UsageError(f"--{field} differs from {field} in {directory}/dispatch.json: {recorded!r}")
         resolved[field] = value
