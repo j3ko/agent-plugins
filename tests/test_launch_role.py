@@ -165,12 +165,14 @@ class LaunchRoleTests(unittest.TestCase):
     def launcher(self, package):
         return self.root / f'plugins/dev-team/{package}/skills/orchestrate/scripts/launch_role.py'
 
-    def launch(self, package, host, *extra, role='implementer', mode='ok', model='test-model', expect=0, tz='UTC'):
+    def launch(self, package, host, *extra, role='implementer', mode='ok', model='test-model', expect=0, tz='UTC',
+               omit=()):
         arguments = {'--role': role, '--host': host, '--model': model, '--effort': 'high',
                      '--worktree': self.worktree, '--spec': self.spec, '--output-dir': self.output}
         command = [sys.executable, str(self.launcher(package))]
         for key, value in arguments.items():
-            command += [key, str(value)]
+            if key not in omit:
+                command += [key, str(value)]
         environment = {**os.environ, 'PATH': f"{self.bin}{os.pathsep}{os.environ['PATH']}",
                        'FAKE_RECORD': str(self.record), 'FAKE_MODE': mode, 'TZ': tz}
         result = subprocess.run(command + [str(item) for item in extra], capture_output=True, text=True,
@@ -248,7 +250,7 @@ class LaunchRoleTests(unittest.TestCase):
     def test_resume_refuses_invalid_inputs_before_launch(self):
         cases = ('missing-dispatch', 'unreadable-dispatch', 'invalid-dispatch', 'nonobject-dispatch',
                  'missing-events', 'unreadable-events', 'missing-thread', 'empty-thread',
-                 'wrong-event', 'invalid-event', 'nonobject-event', 'model', 'effort',
+                 'wrong-event', 'invalid-event', 'nonobject-event', 'model',
                  'role', 'host', 'worktree', 'claude', 'same-output', 'relative', 'empty-path')
         for case in cases:
             with self.subTest(case=case):
@@ -287,6 +289,85 @@ class LaunchRoleTests(unittest.TestCase):
                     self.assertIn(case, result.stderr)
                 self.assertFalse(self.record.exists())
                 self.assertFalse((output / 'handoff.md').exists())
+
+    def test_resume_accepts_a_changed_effort(self):
+        for host, earlier, flag in (('codex', self.earlier_dispatch, 'model_reasoning_effort="medium"'),
+                                    ('antigravity', self.earlier_antigravity_dispatch, 'medium')):
+            with self.subTest(host=host):
+                self.output = self.base / f'out-{host}'
+                result = self.launch('claude', host, '--resume', earlier(), '--effort', 'medium')
+                self.assertIn(flag, self.recorded()['args'])
+                self.assertEqual(json.loads(result.stdout)['effort'], 'medium')
+
+    def test_resume_inherits_omitted_values_from_the_earlier_dispatch(self):
+        settings = self.base / 'antigravity.json'
+        settings.write_text('{"toolPermission": "always-proceed"}')
+        defaults = self.base / '.dev-team.toml'
+        defaults.write_text(f'[permissions]\nantigravity = "{settings}"\n')
+        earlier = self.earlier_antigravity_dispatch()
+        result = self.launch('claude', 'antigravity', '--resume', earlier, '--project-defaults', defaults,
+                             omit=('--role', '--host', '--model', '--effort', '--worktree'))
+        summary = json.loads(result.stdout)
+        self.assertEqual({key: summary[key] for key in ('role', 'host', 'model', 'effort', 'worktree')},
+                         json.loads((earlier / 'dispatch.json').read_text()))
+        self.assertEqual(summary['conversation_id'], 'earlier-conv')
+        self.assertEqual(self.recorded()['args'][:6],
+                         ['--settings', str(settings), '--model', 'test-model', '--effort', 'high'])
+
+        self.output = self.base / 'out-medium'
+        result = self.launch('claude', 'codex', '--resume', self.earlier_dispatch(), '--effort', 'medium',
+                             omit=('--role', '--host', '--model', '--worktree'))
+        summary = json.loads(result.stdout)
+        self.assertEqual((summary['role'], summary['host'], summary['model'], summary['effort'],
+                          summary['worktree']),
+                         ('implementer', 'codex', 'test-model', 'medium', str(self.worktree)))
+        self.assertEqual(summary['thread_id'], 'earlier-thread')
+        self.assertIn('model_reasoning_effort="medium"', self.recorded()['args'])
+
+    def test_resume_refuses_explicit_values_that_differ_from_the_earlier_dispatch(self):
+        earlier = self.earlier_dispatch()
+        other = self.base / 'other-worktree'
+        other.mkdir()
+        for flag, value in (('--role', 'reviewer'), ('--host', 'antigravity'), ('--model', 'other-model'),
+                            ('--worktree', other)):
+            with self.subTest(flag=flag):
+                result = self.launch('claude', 'codex', '--resume', earlier, flag, value, expect=2,
+                                     omit=('--role', '--host', '--model', '--effort', '--worktree'))
+                self.assertIn(flag, result.stderr)
+                self.assertFalse(self.record.exists())
+                self.assertFalse(self.output.exists())
+
+    def test_resume_refuses_an_earlier_dispatch_without_valid_values_to_inherit(self):
+        for field, value in (('role', 'unknown'), ('host', 'claude'), ('model', 'two words'),
+                             ('effort', None), ('worktree', 'relative')):
+            with self.subTest(field=field):
+                earlier = self.base / f'earlier-bad-{field}'
+                earlier.mkdir()
+                dispatch = dict(role='implementer', host='codex', model='test-model', effort='high',
+                                worktree=str(self.worktree))
+                dispatch[field] = value
+                (earlier / 'dispatch.json').write_text(json.dumps(dispatch))
+                (earlier / 'events.jsonl').write_text(json.dumps(
+                    dict(type='thread.started', thread_id='earlier-thread')) + '\n')
+                result = self.launch('claude', 'codex', '--resume', earlier, expect=2,
+                                     omit=('--role', '--host', '--model', '--effort', '--worktree'))
+                self.assertIn(field, result.stderr)
+                self.assertFalse(self.record.exists())
+
+    def test_resume_path_error_names_the_earlier_output_directory(self):
+        for value in ('019abc-thread-id', str(self.base / 'absent')):
+            with self.subTest(value=value):
+                result = self.launch('claude', 'codex', '--resume', value, expect=2)
+                self.assertIn('--output-dir directory of an earlier dispatch', result.stderr)
+                self.assertFalse(self.record.exists())
+
+    def test_each_dispatch_value_is_required_without_resume(self):
+        for flag in ('--role', '--host', '--model', '--effort', '--worktree'):
+            with self.subTest(flag=flag):
+                result = self.launch('claude', 'codex', expect=2, omit=(flag,))
+                self.assertIn(f'required without --resume: {flag}', result.stderr)
+                self.assertFalse(self.record.exists())
+                self.assertFalse(self.output.exists())
 
     def test_launcher_matches_generated_rules_for_each_source_and_destination(self):
         for package in ('claude', 'codex', 'antigravity'):
@@ -711,7 +792,7 @@ class LaunchRoleTests(unittest.TestCase):
 
     def test_antigravity_resume_refuses_invalid_inputs_before_launch(self):
         cases = ('missing-conversation', 'empty-conversation', 'wrong-event',
-                 'model', 'effort', 'role', 'host', 'worktree', 'same-output')
+                 'model', 'role', 'host', 'worktree', 'same-output')
         for case in cases:
             with self.subTest(case=case):
                 earlier = self.base / f'earlier-agy-{case}'
