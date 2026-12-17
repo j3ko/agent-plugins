@@ -29,6 +29,10 @@ import tomllib
 
 PACKAGE = Path(__file__).resolve().parents[3]
 ROLES = ("implementer", "researcher", "reviewer")
+HOSTS = ("claude", "codex", "antigravity")
+DISPATCH_FIELDS = ("role", "host", "model", "effort", "worktree")
+RESUME_PATH_ERROR = ("--resume must be the absolute path of the --output-dir directory of an earlier dispatch, "
+                     "not a thread ID or a conversation ID")
 CODEX_PERMISSION_KEYS = ("sandbox_mode", "approval_policy")
 RESEARCHER_DISALLOWED_TOOLS = ("Edit", "Write", "NotebookEdit")
 
@@ -314,27 +318,53 @@ def collect_antigravity(events: Path, report: Path) -> tuple[list[str], list[str
     return reasons, sorted(models)
 
 
-def resume_thread(directory: Path, output: Path, expected: dict[str, str]) -> str:
-    """Validate the earlier dispatch and return its Codex thread ID or Antigravity conversation ID."""
-    if expected["host"] not in ("codex", "antigravity"):
+def resume_dispatch(directory: Path, output: Path, given: dict[str, str | None]) -> dict[str, str]:
+    """Read the earlier dispatch and return the role, host, model, effort and worktree for the resume.
+
+    An omitted value comes from dispatch.json. A given role, host, model or worktree must
+    agree with dispatch.json. A given effort replaces the effort in dispatch.json.
+    """
+    if given["host"] == "claude":
         raise UsageError("--resume requires --host codex or --host antigravity")
     if directory == output:
         raise UsageError("--resume and --output-dir must differ")
+    if not directory.is_dir():
+        raise UsageError(f"{RESUME_PATH_ERROR}: {directory}")
     try:
         dispatch = json.loads((directory / "dispatch.json").read_text())
     except json.JSONDecodeError as error:
         raise UsageError(f"{directory}/dispatch.json is not valid JSON: {error}") from error
     if not isinstance(dispatch, dict):
         raise UsageError(f"{directory}/dispatch.json must be a JSON object")
-    for field, value in expected.items():
-        if dispatch.get(field) != value:
-            raise UsageError(f"--resume {field} differs from the current arguments")
+    resolved: dict[str, str] = {}
+    for field, value in given.items():
+        recorded = dispatch.get(field)
+        if value is None:
+            try:
+                if not isinstance(recorded, str):
+                    raise UsageError(field)
+                if field == "role" and recorded not in ROLES or field == "host" and recorded not in HOSTS:
+                    raise UsageError(field)
+                value = str(absolute(recorded, field)) if field == "worktree" else runtime_value(recorded, field)
+            except UsageError:
+                hint = ". Give --effort" if field == "effort" else ""
+                raise UsageError(f"{directory}/dispatch.json has no valid {field}: {recorded!r}{hint}") from None
+        elif field != "effort" and recorded != value:
+            raise UsageError(f"--{field} differs from {field} in {directory}/dispatch.json: {recorded!r}")
+        resolved[field] = value
+    if resolved["host"] not in ("codex", "antigravity"):
+        raise UsageError("--resume requires --host codex or --host antigravity")
+    return resolved
+
+
+def resume_thread(directory: Path, host: str) -> str:
+    """Return the Codex thread ID or the Antigravity conversation ID of the earlier dispatch."""
     try:
         with (directory / "events.jsonl").open() as source:
             event = json.loads(source.readline())
     except json.JSONDecodeError as error:
         raise UsageError(f"{directory}/events.jsonl has no valid first event") from error
-    if expected["host"] == "codex":
+    if host == "codex":
         if (not isinstance(event, dict) or event.get("type") != "thread.started"
                 or not isinstance(event.get("thread_id"), str) or not event["thread_id"].strip()):
             raise UsageError(f"{directory}/events.jsonl must start with thread.started and a nonempty thread_id")
@@ -354,27 +384,48 @@ def report_blocked(report: Path) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--role", required=True, choices=ROLES)
-    parser.add_argument("--host", required=True, choices=("claude", "codex", "antigravity"), help="Destination host")
-    parser.add_argument("--model", required=True, help="Resolved model ID or alias of the destination host")
-    parser.add_argument("--effort", required=True, help="Resolved effort level of the destination host")
-    parser.add_argument("--worktree", required=True, help="Absolute path of the assigned worktree")
+    # With --resume, an omitted value comes from the dispatch.json of the earlier dispatch.
+    parser.add_argument("--role", choices=ROLES, help="Role to launch. Required without --resume")
+    parser.add_argument("--host", choices=HOSTS, help="Destination host. Required without --resume")
+    parser.add_argument("--model", help="Resolved model ID or alias of the destination host. Required without --resume")
+    parser.add_argument("--effort", help="Resolved effort level of the destination host. Required without --resume. "
+                        "With --resume, it can differ from the earlier dispatch")
+    parser.add_argument("--worktree", help="Absolute path of the assigned worktree. Required without --resume")
     parser.add_argument("--spec", required=True, help="Absolute path of the handoff spec file")
     parser.add_argument("--output-dir", required=True, help="Absolute dispatch directory outside the worktree")
     parser.add_argument("--permissions", help="Absolute path of the permission file that the project authorizes "
                         "(Codex: TOML with sandbox_mode and approval_policy; Claude or Antigravity: settings JSON)")
     parser.add_argument("--project-defaults", help="Absolute path of the project's .dev-team.toml. Its [permissions] "
                         "table names the permission file of each host. --permissions has priority")
-    parser.add_argument("--resume", help="Absolute earlier Codex or Antigravity dispatch directory to resume")
+    parser.add_argument("--resume", metavar="PREVIOUS_OUTPUT_DIR",
+                        help="Absolute path of the --output-dir directory of an earlier Codex or Antigravity "
+                        "dispatch to resume. Do not give a thread ID or a conversation ID. An omitted --role, "
+                        "--host, --model, --effort or --worktree comes from its dispatch.json")
     parser.add_argument("--dry-run", action="store_true", help="Print the settings and the command; write no files and do not launch")
     args = parser.parse_args()
 
     try:
-        model = runtime_value(args.model, "model")
-        effort = runtime_value(args.effort, "effort")
-        worktree = absolute(args.worktree, "worktree")
-        spec = absolute(args.spec, "spec")
+        given: dict[str, str | None] = {
+            "role": args.role, "host": args.host,
+            "model": runtime_value(args.model, "model") if args.model is not None else None,
+            "effort": runtime_value(args.effort, "effort") if args.effort is not None else None,
+            "worktree": str(absolute(args.worktree, "worktree")) if args.worktree is not None else None,
+        }
         output = absolute(args.output_dir, "output-dir")
+        if args.resume is not None and not Path(args.resume).is_absolute():
+            raise UsageError(f"{RESUME_PATH_ERROR}: {args.resume!r}")
+        resumed_from = Path(args.resume).resolve() if args.resume is not None else None
+        if resumed_from is None:
+            missing = [f"--{field}" for field in DISPATCH_FIELDS if given[field] is None]
+            if missing:
+                raise UsageError("these arguments are required without --resume: " + ", ".join(missing))
+            values = {field: str(value) for field, value in given.items()}
+        else:
+            values = resume_dispatch(resumed_from, output, given)
+        # The code below reads the resolved values from args.
+        args.role, args.host = values["role"], values["host"]
+        model, effort, worktree = values["model"], values["effort"], Path(values["worktree"])
+        spec = absolute(args.spec, "spec")
         permissions = absolute(args.permissions, "permissions") if args.permissions else None
         if permissions is None and args.project_defaults is not None:
             permissions = project_permissions(args.host, absolute(args.project_defaults, "project-defaults"))
@@ -397,11 +448,7 @@ def main() -> int:
         existing = [str(path) for path in files.values() if path.exists() or path.is_symlink()]
         if existing:
             raise UsageError("--output-dir has files of an earlier dispatch: " + ", ".join(existing))
-        resumed_from = absolute(args.resume, "resume") if args.resume is not None else None
-        resume_id = resume_thread(resumed_from, output, {
-            "role": args.role, "host": args.host, "model": model, "effort": effort,
-            "worktree": str(worktree),
-        }) if resumed_from else None
+        resume_id = resume_thread(resumed_from, args.host) if resumed_from else None
         role = role_body(args.role, args.host) if resumed_from is None else ""
         spec_text = spec.read_text()
         if not spec_text.strip():
