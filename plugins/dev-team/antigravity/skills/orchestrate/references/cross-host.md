@@ -78,7 +78,15 @@ python3 "$skill_dir/scripts/launch_role.py" \
 
 Use `--project-defaults` if `.dev-team.toml` exists in the main checkout ([project defaults](project-defaults.md)). Add `--permissions "$permission_config"` for a file that the owner names for this task, or for the defaults below. `--permissions` has priority. All paths must be absolute. Use a new `--output-dir` outside the worktree for each dispatch. The launcher does not replace the files of an earlier dispatch.
 
-To resume a blocked Codex or Antigravity role with a decision, add `--resume <earlier output dir>`. Use an absolute path and a new output directory. Keep the role, host, model, effort and worktree unchanged. For Codex, the launcher reads `thread_id` from the first `thread.started` event in `events.jsonl` and records `resumed_from` and `thread_id` in the summary. For Antigravity, the launcher reads `conversation_id` from the first `init` event in `events.jsonl` and records `resumed_from` and `conversation_id` in the summary. In both cases it checks `dispatch.json`, passes the model, effort and permission arguments again, sends only the spec text in the handoff, and does not write `role_prompt.md`. `codex exec resume` uses the process working directory; it has no `-C` option. `agy --resume` runs in the worktree directory. Resume is for Codex and Antigravity only. A Claude role that the launcher starts cannot resume through it.
+To resume a blocked or stopped Codex, Claude Code or Antigravity role, add `--resume <earlier output dir>`. Give the absolute path of the earlier `--output-dir` directory. Do not give a thread ID, session ID or conversation ID. Use a new output directory. If you omit `--role`, `--host`, `--model`, `--effort` or `--worktree`, the launcher uses the value from the earlier `dispatch.json`. A role, host, model or worktree that you give must agree with that `dispatch.json`. You can give a different `--effort`, for example after a `usage_limit` stop.
+
+The launcher reads the saved ID and records it with `resumed_from` in the summary:
+
+- For Codex, it reads `thread_id` from the first `thread.started` event in `events.jsonl`.
+- For Claude Code, it reads `session_id` from the `result` object in `events.json`. If the file contains a list, it uses the last `result` object.
+- For Antigravity, it reads `conversation_id` from the first `init` event in `events.jsonl`.
+
+For all three hosts, the launcher passes the model, effort and permission arguments again. It sends only the spec text in the handoff and does not write `role_prompt.md`. Each CLI runs in the worktree directory. `codex exec resume` uses the process working directory; it has no `-C` option. For Claude, the launcher replaces `--append-system-prompt-file` with `--resume <session_id>`. Claude reuses its saved system prompt by default. For a Claude researcher, the launcher also passes `--disallowedTools Edit Write NotebookEdit` again.
 
 For a new launch, the launcher does these steps:
 
@@ -230,6 +238,8 @@ The researcher options keep the direct editing-tool exclusions of the Claude ada
 )
 ```
 
+To resume an earlier Claude session, replace `--append-system-prompt-file "$role_prompt"` with `--resume "$session_id"`. Use the `session_id` from the `result` object in the earlier `events.json`. Send only the spec text on stdin.
+
 If the destination already has the plugin, you can use `--agent dev-team:<role>` instead of `--append-system-prompt-file`. Also in this case, pass the model and effort explicitly.
 
 An externally assigned worktree gives isolation for these CLI launches. Do not assume that the native worktree metadata of the Agent tool applies to print mode. If you use the prompt-file fallback, keep the role restrictions of the caller.
@@ -261,8 +271,8 @@ To resume an earlier Antigravity session, add `--resume "$conversation_id"` usin
 2. Keep the task handle, the paths and the exit status.
 3. Use the "Waiting" sections of `role-rules.md` and the host rules of the orchestrator.
 4. Capture the output of each role separately.
-5. After a `blocked` report, resume a Codex or Antigravity role with the decision from the main session. Use `--resume` with its earlier output directory. Resume only that session.
-6. If the model or effort changes, use a new session. For a fix-up after a long run, launch a new session. Each call of a resumed session carries the whole history. Its cost is not measured (compare #33).
+5. After a `blocked` report, resume the role that the launcher started with the decision from the main session. This applies to Codex, Claude Code and Antigravity. Use `--resume` with its earlier output directory. Resume only that session.
+6. If the model changes, use a new session. For a fix-up after a long run, launch a new session. Each call of a resumed session carries the whole history. Its cost is not measured (compare #33).
 
 A bare detached process is not sufficient, because the orchestrator must be able to monitor and cancel the process.
 
@@ -321,6 +331,12 @@ The evaluation on 2026-11-20 used Codex CLI 0.171.0 and the launcher in a contai
 - With the default Codex permissions, a Codex `gpt-6.1-sol` implementer created a branch, ran the project checks, made a GPG-signed commit, pushed it and opened a Gitea PR with `tea`. The PR checks passed.
 - With Claude Code 2.1.329 in print mode, the default Claude permissions passed with `--settings` let `tee` and `rm` run with no permission denials. Without the file, Claude Code denied both commands. With the file and `--disallowedTools Edit Write NotebookEdit`, the `Write` tool was not available.
 - An owner-run Claude implementer with a session-only allowlist completed a PR. It got denials for a `tee` write and an `rm` cleanup.
+
+The live evaluation on 2026-12-21 used Claude Code 2.1.332 in print mode in `/workspaces/agent-plugins`. It gave these results:
+
+- `claude -p --output-format json` emitted a JSON object with `type: "result"`, `subtype: "success"`, `is_error: false`, `session_id` (a UUID string), `result` and `modelUsage`. An invalid model gave exit status 1 but still emitted a result object with `session_id` and `is_error: true`.
+- `claude -p --resume <session_id> --model <model> --effort <changed-effort> --settings <path> --disallowedTools Edit Write NotebookEdit --output-format json` gave exit status 0 without `--append-system-prompt-file`. It returned the same `session_id`, remembered the first turn and kept the initial appended system prompt. The default for `--system-prompt-snapshot` is `on`.
+- The evaluation verified that resume accepts `--disallowedTools`. It did not verify that these tool exclusions stay enforced on resume. It also did not verify whether `codex exec resume` or `agy --resume` applies a changed effort level.
 
 The evaluation of Antigravity CLI (`agy` v1.5.27) gave these results:
 
