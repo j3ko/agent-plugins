@@ -132,7 +132,7 @@ elif mode == "malformed":
     print("not json")
 else:
     result = {{"type": "result", "subtype": "success", "is_error": mode in ("error", "blocked-failed"),
-              "result": report, "permission_denials": [],
+              "result": report, "session_id": "test-session", "permission_denials": [],
               "modelUsage": {{"claude-test-model": {{}}}}}}
     if mode == "denied":
         result["permission_denials"] = [{{"tool_name": "Bash"}}]
@@ -221,6 +221,132 @@ class LaunchRoleTests(unittest.TestCase):
             dict(type='thread.started', thread_id='earlier-thread')) + '\n')
         return earlier
 
+
+    def earlier_claude_dispatch(self, role='implementer'):
+        earlier = self.base / 'earlier-claude'
+        earlier.mkdir()
+        dispatch = dict(role=role, host='claude', model='test-model', effort='high',
+                        worktree=str(self.worktree))
+        (earlier / 'dispatch.json').write_text(json.dumps(dispatch))
+        (earlier / 'events.json').write_text(json.dumps(
+            dict(type='result', session_id='earlier-session')))
+        return earlier
+
+    def test_claude_resume_uses_session_permissions_and_spec_only(self):
+        earlier = self.earlier_claude_dispatch()
+        settings = self.base / 'claude-settings.json'
+        settings.write_text('{"permissions": {"defaultMode": "acceptEdits"}}')
+        result = self.launch('codex', 'claude', '--resume', earlier, '--permissions', settings,
+                             role='implementer')
+        record = self.recorded()
+        self.assertEqual(record['args'], [
+            '-p', '--resume', 'earlier-session', '--model', 'test-model', '--effort', 'high',
+            '--settings', str(settings), '--output-format', 'json'])
+        self.assertEqual(record['cwd'], str(self.worktree))
+        self.assertEqual(record['stdin'], self.spec.read_text())
+        self.assertEqual((self.output / 'handoff.md').read_text(), self.spec.read_text())
+        self.assertFalse((self.output / 'role_prompt.md').exists())
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary['resumed_from'], str(earlier))
+        self.assertEqual(summary['session_id'], 'earlier-session')
+        self.assertNotIn('thread_id', summary)
+        self.assertNotIn('conversation_id', summary)
+        self.assertEqual(json.loads((self.output / 'dispatch.json').read_text()), summary)
+
+    def test_claude_resume_keeps_researcher_tool_exclusions(self):
+        earlier = self.earlier_claude_dispatch(role='researcher')
+        self.launch('claude', 'claude', '--resume', earlier, role='researcher')
+        arguments = self.recorded()['args']
+        position = arguments.index('--disallowedTools')
+        self.assertEqual(arguments[position + 1:position + 4], ['Edit', 'Write', 'NotebookEdit'])
+        self.assertNotIn('--append-system-prompt-file', arguments)
+
+    def test_claude_resume_reads_the_last_result_in_an_event_list(self):
+        earlier = self.earlier_claude_dispatch()
+        (earlier / 'events.json').write_text(json.dumps([
+            dict(type='result', session_id='old-session'), None,
+            dict(type='result', session_id='last-session'), dict(type='other', session_id='ignored')]))
+        result = self.launch('claude', 'claude', '--resume', earlier)
+        self.assertEqual(json.loads(result.stdout)['session_id'], 'last-session')
+        self.assertIn('last-session', self.recorded()['args'])
+
+    def test_claude_resume_inherits_values_and_project_permissions(self):
+        earlier = self.earlier_claude_dispatch()
+        settings = self.base / 'claude-settings.json'
+        settings.write_text('{"permissions": {"defaultMode": "acceptEdits"}}')
+        defaults = self.base / '.dev-team.toml'
+        defaults.write_text(f'[permissions]\nclaude = "{settings}"\n')
+        for effort in (None, 'medium'):
+            with self.subTest(effort=effort):
+                self.output = self.base / f'out-{effort}'
+                extra = ('--effort', effort) if effort else ()
+                result = self.launch('codex', 'claude', '--resume', earlier,
+                                     '--project-defaults', defaults, *extra,
+                                     omit=('--role', '--host', '--model', '--effort', '--worktree'))
+                summary = json.loads(result.stdout)
+                expected = json.loads((earlier / 'dispatch.json').read_text())
+                if effort:
+                    expected['effort'] = effort
+                self.assertEqual({key: summary[key] for key in expected}, expected)
+                self.assertEqual(summary['session_id'], 'earlier-session')
+                arguments = self.recorded()['args']
+                self.assertEqual(arguments[arguments.index('--settings') + 1], str(settings))
+                self.assertEqual(arguments[arguments.index('--effort') + 1], effort or 'high')
+
+    def test_claude_resume_dry_run_writes_no_files(self):
+        earlier = self.earlier_claude_dispatch()
+        result = self.launch('claude', 'claude', '--resume', earlier, '--dry-run')
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary['session_id'], 'earlier-session')
+        self.assertEqual(summary['resumed_from'], str(earlier))
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.record.exists())
+
+    def test_claude_resume_refuses_invalid_inputs_before_launch(self):
+        cases = ('missing-events', 'unreadable-events', 'invalid-json', 'nonobject', 'empty-list',
+                 'wrong-type', 'missing-session', 'empty-session', 'numeric-session', 'last-invalid',
+                 'role', 'host', 'model', 'worktree', 'same-output')
+        for case in cases:
+            with self.subTest(case=case):
+                earlier = self.base / f'earlier-claude-{case}'
+                earlier.mkdir()
+                dispatch = dict(role='implementer', host='claude', model='test-model', effort='high',
+                                worktree=str(self.worktree))
+                if case in dispatch:
+                    dispatch[case] = 'changed'
+                (earlier / 'dispatch.json').write_text(json.dumps(dispatch))
+                events = earlier / 'events.json'
+                event = dict(type='result', session_id='earlier-session')
+                if case == 'wrong-type':
+                    event['type'] = 'other'
+                elif case == 'missing-session':
+                    del event['session_id']
+                elif case == 'empty-session':
+                    event['session_id'] = '  '
+                elif case == 'numeric-session':
+                    event['session_id'] = 1
+                if case == 'unreadable-events':
+                    events.mkdir()
+                elif case != 'missing-events':
+                    events.write_text('invalid' if case == 'invalid-json' else
+                                      'null' if case == 'nonobject' else
+                                      '[]' if case == 'empty-list' else
+                                      json.dumps([event, dict(type='result')]) if case == 'last-invalid'
+                                      else json.dumps(event))
+                output = earlier if case == 'same-output' else self.output
+                result = self.launch('claude', 'claude', '--resume', earlier,
+                                     '--output-dir', output, expect=2)
+                if case in dispatch:
+                    self.assertIn(case, result.stderr)
+                else:
+                    self.assertIn('--resume and --output-dir' if case == 'same-output'
+                                  else 'events.json', result.stderr)
+                self.assertFalse(self.record.exists())
+                self.assertFalse((output / 'handoff.md').exists())
+                self.assertFalse((output / 'role_prompt.md').exists())
+                if output != earlier:
+                    self.assertFalse(output.exists())
+
     def test_codex_resume_uses_thread_permissions_and_spec_only(self):
         earlier = self.earlier_dispatch()
         permissions = self.base / 'permissions.toml'
@@ -251,7 +377,7 @@ class LaunchRoleTests(unittest.TestCase):
         cases = ('missing-dispatch', 'unreadable-dispatch', 'invalid-dispatch', 'nonobject-dispatch',
                  'missing-events', 'unreadable-events', 'missing-thread', 'empty-thread',
                  'wrong-event', 'invalid-event', 'nonobject-event', 'model',
-                 'role', 'host', 'worktree', 'claude', 'same-output', 'relative', 'empty-path')
+                 'role', 'host', 'worktree', 'same-output', 'relative', 'empty-path')
         for case in cases:
             with self.subTest(case=case):
                 earlier = self.base / f'earlier-{case}'
@@ -282,7 +408,7 @@ class LaunchRoleTests(unittest.TestCase):
                                       '[]' if case == 'nonobject-event' else json.dumps(event))
                 output = earlier if case == 'same-output' else self.output
                 resume = 'relative' if case == 'relative' else '' if case == 'empty-path' else earlier
-                result = self.launch('claude', 'claude' if case == 'claude' else 'codex',
+                result = self.launch('claude', 'codex',
                                      '--resume', resume, '--output-dir', output, expect=2)
                 self.assertNotIn('unrecognized arguments', result.stderr)
                 if case in dispatch:
@@ -292,7 +418,8 @@ class LaunchRoleTests(unittest.TestCase):
 
     def test_resume_accepts_a_changed_effort(self):
         for host, earlier, flag in (('codex', self.earlier_dispatch, 'model_reasoning_effort="medium"'),
-                                    ('antigravity', self.earlier_antigravity_dispatch, 'medium')):
+                                    ('antigravity', self.earlier_antigravity_dispatch, 'medium'),
+                                    ('claude', self.earlier_claude_dispatch, 'medium')):
             with self.subTest(host=host):
                 self.output = self.base / f'out-{host}'
                 result = self.launch('claude', host, '--resume', earlier(), '--effort', 'medium')
@@ -338,7 +465,7 @@ class LaunchRoleTests(unittest.TestCase):
                 self.assertFalse(self.output.exists())
 
     def test_resume_refuses_an_earlier_dispatch_without_valid_values_to_inherit(self):
-        for index, (field, value) in enumerate((('role', 'unknown'), ('host', 'unknown'), ('host', 'claude'),
+        for index, (field, value) in enumerate((('role', 'unknown'), ('host', 'unknown'),
                                                 ('model', 'two words'), ('effort', None),
                                                 ('worktree', 'relative'))):
             with self.subTest(field=field, value=value):

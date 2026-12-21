@@ -10,7 +10,7 @@ configured policy of the destination stays in effect. The launcher does not inst
 persistent configuration.
 
 A report whose first nonempty line gives Result: blocked has status blocked.
-Failure reasons take priority. Codex and Antigravity sessions can resume from an earlier dispatch.
+Failure reasons take priority. Codex, Claude Code and Antigravity sessions can resume from an earlier dispatch.
 
 Exit status: 0 = the report is collected or blocked, 1 = the dispatch failed,
 2 = the arguments are not valid.
@@ -32,7 +32,7 @@ ROLES = ("implementer", "researcher", "reviewer")
 HOSTS = ("claude", "codex", "antigravity")
 DISPATCH_FIELDS = ("role", "host", "model", "effort", "worktree")
 RESUME_PATH_ERROR = ("--resume must be the absolute path of the --output-dir directory of an earlier dispatch, "
-                     "not a thread ID or a conversation ID")
+                     "not a thread ID, session ID or conversation ID")
 CODEX_PERMISSION_KEYS = ("sandbox_mode", "approval_policy")
 RESEARCHER_DISALLOWED_TOOLS = ("Edit", "Write", "NotebookEdit")
 
@@ -324,8 +324,6 @@ def resume_dispatch(directory: Path, output: Path, given: dict[str, str | None])
     An omitted value comes from dispatch.json. A given role, host, model or worktree must
     agree with dispatch.json. A given effort replaces the effort in dispatch.json.
     """
-    if given["host"] == "claude":
-        raise UsageError("--resume requires --host codex or --host antigravity")
     if directory == output:
         raise UsageError("--resume and --output-dir must differ")
     if not directory.is_dir():
@@ -352,13 +350,23 @@ def resume_dispatch(directory: Path, output: Path, given: dict[str, str | None])
         elif field != "effort" and recorded != value:
             raise UsageError(f"--{field} differs from {field} in {directory}/dispatch.json: {recorded!r}")
         resolved[field] = value
-    if resolved["host"] not in ("codex", "antigravity"):
-        raise UsageError("--resume requires --host codex or --host antigravity")
     return resolved
 
 
 def resume_thread(directory: Path, host: str) -> str:
-    """Return the Codex thread ID or the Antigravity conversation ID of the earlier dispatch."""
+    """Return the thread ID, session ID or conversation ID of the earlier dispatch."""
+    if host == "claude":
+        try:
+            data = json.loads((directory / "events.json").read_text())
+        except json.JSONDecodeError as error:
+            raise UsageError(f"{directory}/events.json is not valid JSON: {error}") from error
+        if isinstance(data, list):
+            results = [item for item in data if isinstance(item, dict) and item.get("type") == "result"]
+            data = results[-1] if results else None
+        if (not isinstance(data, dict) or data.get("type") != "result"
+                or not isinstance(data.get("session_id"), str) or not data["session_id"].strip()):
+            raise UsageError(f"{directory}/events.json must contain a result object with a nonempty session_id")
+        return data["session_id"]
     try:
         with (directory / "events.jsonl").open() as source:
             event = json.loads(source.readline())
@@ -398,8 +406,8 @@ def main() -> int:
     parser.add_argument("--project-defaults", help="Absolute path of the project's .dev-team.toml. Its [permissions] "
                         "table names the permission file of each host. --permissions has priority")
     parser.add_argument("--resume", metavar="PREVIOUS_OUTPUT_DIR",
-                        help="Absolute path of the --output-dir directory of an earlier Codex or Antigravity "
-                        "dispatch to resume. Do not give a thread ID or a conversation ID. An omitted --role, "
+                        help="Absolute path of the --output-dir directory of an earlier "
+                        "dispatch to resume. Do not give a thread ID, session ID or conversation ID. An omitted --role, "
                         "--host, --model, --effort or --worktree comes from its dispatch.json")
     parser.add_argument("--dry-run", action="store_true", help="Print the settings and the command; write no files and do not launch")
     args = parser.parse_args()
@@ -486,7 +494,9 @@ def main() -> int:
                    *(["--resume", resume_id] if resumed_from else []),
                    "--input-format", "stream-json", "--output-format", "stream-json"]
     else:
-        command = ["claude", "-p", "--append-system-prompt-file", str(files["role_prompt"]),
+        command = ["claude", "-p",
+                   *(["--resume", resume_id] if resumed_from else
+                     ["--append-system-prompt-file", str(files["role_prompt"])]),
                    "--model", model, "--effort", effort, *permission_args]
         if args.role == "researcher":
             command += ["--disallowedTools", *RESEARCHER_DISALLOWED_TOOLS]
@@ -499,7 +509,7 @@ def main() -> int:
         "files": {name: str(path) for name, path in files.items()},
     }
     if resumed_from:
-        id_key = "conversation_id" if args.host == "antigravity" else "thread_id"
+        id_key = {"codex": "thread_id", "antigravity": "conversation_id", "claude": "session_id"}[args.host]
         summary.update({"resumed_from": str(resumed_from), id_key: resume_id})
     # Show the resolved settings before the launch, so that the caller can inspect them.
     print(json.dumps(summary, indent=2), file=sys.stderr, flush=True)
