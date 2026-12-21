@@ -78,7 +78,7 @@ python3 "$skill_dir/scripts/launch_role.py" \
 
 Use `--project-defaults` if `.dev-team.toml` exists in the main checkout ([project defaults](project-defaults.md)). Add `--permissions "$permission_config"` for a file that the owner names for this task, or for the defaults below. `--permissions` has priority. All paths must be absolute. Use a new `--output-dir` outside the worktree for each dispatch. The launcher does not replace the files of an earlier dispatch.
 
-To resume a blocked or stopped Codex, Claude Code or Antigravity role, or for a targeted re-review, add `--resume <earlier output dir>`. Give the absolute path of the earlier `--output-dir` directory. Do not give a thread ID, session ID or conversation ID. Use a new output directory. If you omit `--role`, `--host`, `--model`, `--effort` or `--worktree`, the launcher uses the value from the earlier `dispatch.json`. A role, host, model or worktree that you give must agree with that `dispatch.json`. You can give a different `--effort`, for example after a `usage_limit` stop or for a narrow re-review, unless the owner chose the effort for this task. Changed effort on resume is verified on Claude Code. It is not yet verified on Codex or Antigravity.
+To resume a blocked or stopped Codex, Claude Code or Antigravity role, or for a targeted re-review, add `--resume <earlier output dir>`. Give the absolute path of the earlier `--output-dir` directory. Do not give a thread ID, session ID or conversation ID. Use a new output directory. If you omit `--role`, `--host`, `--model`, `--effort` or `--worktree`, the launcher uses the value from the earlier `dispatch.json`. A role, host, model or worktree that you give must agree with that `dispatch.json`. You can give a different `--effort`, for example after a `usage_limit` stop or for a narrow re-review, unless the owner chose the effort for this task.
 
 The launcher reads the saved ID and records it with `resumed_from` in the summary:
 
@@ -336,13 +336,18 @@ The live evaluation on 2026-12-21 used Claude Code 2.1.332 in print mode in `/wo
 
 - `claude -p --output-format json` emitted a JSON object with `type: "result"`, `subtype: "success"`, `is_error: false`, `session_id` (a UUID string), `result` and `modelUsage`. An invalid model gave exit status 1 but still emitted a result object with `session_id` and `is_error: true`.
 - `claude -p --resume <session_id> --model <model> --effort <changed-effort> --settings <path> --disallowedTools Edit Write NotebookEdit --output-format json` gave exit status 0 without `--append-system-prompt-file`. It returned the same `session_id`, remembered the first turn and kept the initial appended system prompt. The default for `--system-prompt-snapshot` is `on`.
-- The evaluation verified that resume accepts `--disallowedTools`. It did not verify that these tool exclusions stay enforced on resume. It also did not verify whether `codex exec resume` or `agy --resume` applies a changed effort level.
+- The evaluation verified that resume accepts `--disallowedTools`. It did not verify that these tool exclusions stay enforced on resume.
 
 The evaluation of Antigravity CLI (`agy` v1.5.27) gave these results:
 
 - `-p` requires an argument and does not read raw stdin. `--input-format stream-json --output-format stream-json` reads one NDJSON user message (`{"event": "user", "message": {"content": "..."}}`) from stdin, runs in `cwd`, supports `--settings`, `--model`, `--effort` and `--resume <conversation_id>`, and emits NDJSON `init`, `step_update` and `result` events.
 - `result.response` concatenates `text_delta` from all `agent_response` `step_update` events in the turn, including intermediate narration before the final report.
 - On an invalid model or effort, `agy` emits a bare top-level JSON object with `status`, `response` and `error` before streaming.
+
+The live evaluation on 2026-12-21 used Codex CLI `0.179.0` and Antigravity CLI `agy` `1.6.1` in `/workspaces/agent-plugins`. It gave these results:
+
+- With Codex CLI `0.179.0` (`gpt-6.1-sol`), `launch_role.py --resume` with `--effort low` after a `high` turn exited 0. It kept the same `thread_id`, recalled turn 1 and recorded `effort: "low"` in the session rollout `turn_context`. An invalid `--effort` on resume failed with HTTP 400 (`invalid_enum_value` for `reasoning.effort`). This confirms that the CLI sends the changed effort to the API.
+- With Antigravity CLI `agy` `1.6.1` (`gemini-4-neon`), `launch_role.py --resume` with `--effort low` after a `high` turn exited 0. It kept the same `conversation_id` and recalled turn 1. The transcript recorded `model: "gemini-4-neon-low"` and the setting change from `High` to `Low`. An invalid `--effort` on resume exited 1 with an invalid-model-selection error. In that probe, `cache_read_tokens` was `0` on the resumed turn.
 
 The evaluations did not test full installed-plugin routing or a reviewer comparison on a real PR. Check these capabilities again in the target environment.
 
