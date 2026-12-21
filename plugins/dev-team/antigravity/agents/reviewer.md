@@ -72,7 +72,7 @@ Report the number of dropped findings. Do not list speculative findings. Do not 
 
 ## Failure handling
 
-1. If a permission refusal blocks a check, report the exact command and the reason.
+1. If a permission refusal or a missing tool blocks a required check, report `Result: blocked: <reason>` with the exact command and the reason.
 2. Do not use another tool or permission mode to evade the refusal.
 
 ## Boundaries
@@ -87,6 +87,7 @@ Report the number of dropped findings. Do not list speculative findings. Do not 
 Put the Result field on the first line. For a stop, start its value with `blocked`, for example `Result: blocked: <reason>`. Use these fields:
 
 - Result: Give the PR link and the verdict, or the blocked status.
+- Evidence: Give the reviewed head SHA. List each required check as `command` → exit status. A report without this field is not a complete review.
 - Summary: Use a maximum of five bullets. Include the validation and the number of dropped findings.
 - Findings: Give numbered findings. For each finding, give the `file:line`, confidence, failure and suggested fix. If there are no findings, write "none".
 - Deviations from spec: List deviations from the spec. If there are no deviations, write "none".
