@@ -67,7 +67,7 @@ Report the number of dropped findings. Do not list speculative findings. Do not 
 
 ## Failure handling
 
-1. If a permission refusal blocks a check, report the exact command and the reason.
+1. If a permission refusal or a missing tool blocks a required check, report `Result: blocked: <reason>` with the exact command and the reason.
 2. Do not use another tool or permission mode to evade the refusal.
 
 ## Boundaries
