@@ -58,6 +58,11 @@ fi
 sudo install -d -m 0755 /etc/antigravity
 sudo install -m 0644 .devcontainer/antigravity.json /etc/antigravity/settings.json
 
+# Install container-local non-interactive Claude Code settings for --settings launches.
+# Dev-team roles in `claude -p` use this file when the local .dev-team.toml sets
+# [permissions].claude to /etc/claude/claude-noninteractive.json. Docker provides isolation.
+sudo install -d -m 0755 /etc/claude
+sudo install -m 0644 .devcontainer/claude-noninteractive.json /etc/claude/claude-noninteractive.json
 
 # Shared dev-team workflow. Each client registers its own plugin; failure in one must
 # not skip the other. Network failure must not prevent container creation; rerun the
