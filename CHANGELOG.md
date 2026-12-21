@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.15.0](https://github.com/j3ko/agent-plugins/compare/v0.14.0...v0.15.0) (2026-12-21)
+
+
+### Features
+
+* **dev-team:** require reviewer evidence and verify it in orchestrate ([#111](https://github.com/j3ko/agent-plugins/issues/111)) ([55004ee](https://github.com/j3ko/agent-plugins/commit/55004eea8c26c9ec8d7df990c30c6bd5d5c611a2))
+* **orchestrate:** add re-review selection and reviewer resume rules ([#112](https://github.com/j3ko/agent-plugins/issues/112)) ([2a94bdc](https://github.com/j3ko/agent-plugins/commit/2a94bdc00687315120142c049f22c5df33ec91ac))
+* **orchestrate:** allow effort changes and inherit defaults on --resume ([#107](https://github.com/j3ko/agent-plugins/issues/107)) ([f191599](https://github.com/j3ko/agent-plugins/commit/f19159930d73d25b8ba328346fc0a28c157d2be3))
+
 ## [0.14.0](https://github.com/j3ko/agent-plugins/compare/v0.13.2...v0.14.0) (2026-12-09)
 
 
