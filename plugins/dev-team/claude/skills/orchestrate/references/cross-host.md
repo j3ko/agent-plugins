@@ -78,7 +78,7 @@ python3 "$skill_dir/scripts/launch_role.py" \
 
 Use `--project-defaults` if `.dev-team.toml` exists in the main checkout ([project defaults](project-defaults.md)). Add `--permissions "$permission_config"` for a file that the owner names for this task, or for the defaults below. `--permissions` has priority. All paths must be absolute. Use a new `--output-dir` outside the worktree for each dispatch. The launcher does not replace the files of an earlier dispatch.
 
-To resume a blocked or stopped Codex, Claude Code or Antigravity role, add `--resume <earlier output dir>`. Give the absolute path of the earlier `--output-dir` directory. Do not give a thread ID, session ID or conversation ID. Use a new output directory. If you omit `--role`, `--host`, `--model`, `--effort` or `--worktree`, the launcher uses the value from the earlier `dispatch.json`. A role, host, model or worktree that you give must agree with that `dispatch.json`. You can give a different `--effort`, for example after a `usage_limit` stop.
+To resume a Codex, Claude Code or Antigravity role after a `blocked` or `usage_limit` stop, or for a targeted re-review, add `--resume <earlier output dir>`. Give the absolute path of the earlier `--output-dir` directory. Do not give a thread ID, session ID or conversation ID. Use a new output directory. If you omit `--role`, `--host`, `--model`, `--effort` or `--worktree`, the launcher uses the value from the earlier `dispatch.json`. A role, host, model or worktree that you give must agree with that `dispatch.json`. You can give a different `--effort`, for example after a `usage_limit` stop or for a narrow re-review.
 
 The launcher reads the saved ID and records it with `resumed_from` in the summary:
 
@@ -271,8 +271,8 @@ To resume an earlier Antigravity session, add `--resume "$conversation_id"` usin
 2. Keep the task handle, the paths and the exit status.
 3. Use the "Waiting" sections of `role-rules.md` and the host rules of the orchestrator.
 4. Capture the output of each role separately.
-5. After a `blocked` report, resume the role that the launcher started with the decision from the main session. This applies to Codex, Claude Code and Antigravity. Use `--resume` with its earlier output directory. Resume only that session.
-6. If the model changes, use a new session. For a fix-up after a long run, launch a new session. Each call of a resumed session carries the whole history. Its cost is not measured (compare #33).
+5. After a `blocked` report, resume the role that the launcher started with the decision from the main session. This applies to Codex, Claude Code and Antigravity. Use `--resume` with its earlier output directory. Resume only that session. You can also resume a reviewer for a small, quick fix-up round if the earlier review was bounded and its prompt cache is likely warm ("Review loop", step 8). Make sure that its worktree still exists.
+6. If the model changes, use a new session. Also launch a new session after a long run, a long delay or a substantial logic rewrite. Each call of a resumed session carries the whole history. After a long delay, a cold prompt cache can incur the cache-write cost across that history.
 
 A bare detached process is not sufficient, because the orchestrator must be able to monitor and cancel the process.
 
