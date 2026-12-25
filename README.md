@@ -7,6 +7,7 @@ This repository contains reusable skills and development workflows for Claude Co
 > [!WARNING]
 > The marketplace was renamed from `j3ko-agents` to `j3ko-agent-plugins`.
 > Update all references to the old name in settings and scripts, such as `dev-team@j3ko-agents`.
+> If you installed the plugin before the rename, remove the `j3ko-agents` marketplace, then add the marketplace and install the plugin again.
 
 ### Claude Code
 

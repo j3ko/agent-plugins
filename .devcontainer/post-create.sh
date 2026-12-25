@@ -82,7 +82,7 @@ print("registered" if registered else "missing")') \
       claude plugin marketplace add j3ko/agent-plugins --scope user
     fi; } \
     && claude plugin install dev-team@j3ko-agent-plugins --scope user; }; then
-  echo "post-create: Claude dev-team plugin not installed; rerun its commands in .devcontainer/post-create.sh" >&2
+  echo "post-create: Claude dev-team plugin not installed; if the old j3ko-agents marketplace is registered, first run 'claude plugin marketplace remove j3ko-agents'; then rerun its commands in .devcontainer/post-create.sh" >&2
 fi
 
 # User-scope registration writes the marketplace into the user settings without
@@ -106,7 +106,7 @@ fi
 
 if ! { codex plugin marketplace add j3ko/agent-plugins \
     && codex plugin add dev-team@j3ko-agent-plugins; }; then
-  echo "post-create: Codex dev-team plugin not installed; rerun its commands in .devcontainer/post-create.sh" >&2
+  echo "post-create: Codex dev-team plugin not installed; if the old j3ko-agents marketplace is registered, first run 'codex plugin marketplace remove j3ko-agents'; then rerun its commands in .devcontainer/post-create.sh" >&2
 fi
 
 echo "post-create: In Codex CLI, review and trust the dev-team SessionStart hook in /hooks, then fully restart Codex."
