@@ -4,24 +4,28 @@ This repository contains reusable skills and development workflows for Claude Co
 
 ## Installation
 
+> [!WARNING]
+> The marketplace was renamed from `j3ko-agents` to `j3ko-agent-plugins`.
+> Update all references to the old name in settings and scripts, such as `dev-team@j3ko-agents`.
+
 ### Claude Code
 
 ```sh
 claude plugin marketplace add j3ko/agent-plugins
-claude plugin install dev-team@j3ko-agents --scope project
+claude plugin install dev-team@j3ko-agent-plugins --scope project
 ```
 
-To enable automatic updates, go to `/plugin` → Marketplaces → j3ko-agents → Enable auto-update.
+To enable automatic updates, go to `/plugin` → Marketplaces → j3ko-agent-plugins → Enable auto-update.
 
 ### Codex CLI
 
 ```sh
 codex plugin marketplace add j3ko/agent-plugins
-codex plugin add dev-team@j3ko-agents
+codex plugin add dev-team@j3ko-agent-plugins
 ```
 
 Codex checks for plugin updates when it starts. To refresh the marketplace on
-demand, run `codex plugin marketplace upgrade j3ko-agents`.
+demand, run `codex plugin marketplace upgrade j3ko-agent-plugins`.
 
 `$orchestrate` reads the role prompts from its installed plugin package. It
 requires Python 3.11 or later to read the bundled TOML files. No separate role

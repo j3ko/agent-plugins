@@ -76,12 +76,12 @@ sudo install -m 0644 .devcontainer/claude-noninteractive.json /etc/claude/claude
 # parsing step is nonfatal.
 if ! { claude_marketplace_state=$(claude plugin marketplace list --json | python3 -c '
 import json, sys
-registered = any(item["name"] == "j3ko-agents" for item in json.load(sys.stdin))
+registered = any(item["name"] == "j3ko-agent-plugins" for item in json.load(sys.stdin))
 print("registered" if registered else "missing")') \
     && { if [ "$claude_marketplace_state" = missing ]; then
       claude plugin marketplace add j3ko/agent-plugins --scope user
     fi; } \
-    && claude plugin install dev-team@j3ko-agents --scope user; }; then
+    && claude plugin install dev-team@j3ko-agent-plugins --scope user; }; then
   echo "post-create: Claude dev-team plugin not installed; rerun its commands in .devcontainer/post-create.sh" >&2
 fi
 
@@ -95,17 +95,17 @@ path = Path(sys.argv[1])
 if not path.exists():
     sys.exit(0)
 settings = json.loads(path.read_text())
-entry = settings.get("extraKnownMarketplaces", {}).get("j3ko-agents")
+entry = settings.get("extraKnownMarketplaces", {}).get("j3ko-agent-plugins")
 if isinstance(entry, dict) and "autoUpdate" not in entry:
     entry["autoUpdate"] = True
     path.write_text(json.dumps(settings, indent=2) + "\n")
 EOF
 then
-  echo "post-create: could not turn on Claude auto-update for j3ko-agents; rerun its step in .devcontainer/post-create.sh" >&2
+  echo "post-create: could not turn on Claude auto-update for j3ko-agent-plugins; rerun its step in .devcontainer/post-create.sh" >&2
 fi
 
 if ! { codex plugin marketplace add j3ko/agent-plugins \
-    && codex plugin add dev-team@j3ko-agents; }; then
+    && codex plugin add dev-team@j3ko-agent-plugins; }; then
   echo "post-create: Codex dev-team plugin not installed; rerun its commands in .devcontainer/post-create.sh" >&2
 fi
 

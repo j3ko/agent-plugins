@@ -84,12 +84,12 @@ def outputs(root: Path) -> dict[str, str]:
             if path.is_file():
                 result[f"{base}/{host}/skills/{path.relative_to(source / 'skills')}"] = path.read_text()
     result[".claude-plugin/marketplace.json"] = json_file({
-        "name": "j3ko-agents", "owner": {"name": "j3ko"},
+        "name": "j3ko-agent-plugins", "owner": {"name": "j3ko"},
         "description": "Shared development workflows with Claude Code, Codex and Antigravity adapters.",
         "plugins": [{"name": "dev-team", "source": "./plugins/dev-team/claude", "description": meta["description"]}],
     })
     result[".agents/plugins/marketplace.json"] = json_file({
-        "name": "j3ko-agents", "interface": {"displayName": "j3ko Agent Plugins"},
+        "name": "j3ko-agent-plugins", "interface": {"displayName": "j3ko Agent Plugins"},
         "plugins": [{
             "name": "dev-team",
             "source": {"source": "local", "path": "./plugins/dev-team/codex"},
