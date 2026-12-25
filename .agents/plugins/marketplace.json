@@ -1,5 +1,5 @@
 {
-  "name": "j3ko-agents",
+  "name": "j3ko-agent-plugins",
   "interface": {
     "displayName": "j3ko Agent Plugins"
   },
